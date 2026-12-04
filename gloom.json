@@ -1,0 +1,54 @@
+{
+  "id": "alt-data-feeds",
+  "name": "Alternative Data Feeds",
+  "tagline": "Hiring momentum, app attention, social mentions, store footprints, and operational KPIs",
+  "description": "Track company hiring momentum, app store rank velocity, X cashtag mentions and outliers, physical store footprints, and operational KPIs.",
+  "categories": [
+    "research",
+    "data"
+  ],
+  "targets": [
+    "cli",
+    "tui",
+    "desktop",
+    "web"
+  ],
+  "hosts": [],
+  "contributes": {
+    "panes": [
+      "hiring",
+      "apps",
+      "social-mentions",
+      "store-footprints",
+      "alt-kpis"
+    ],
+    "shortcuts": [
+      {
+        "code": "HIRE",
+        "name": "Hiring Momentum",
+        "description": "Observed weekly open roles, additions, removals, and hiring moves."
+      },
+      {
+        "code": "APPS",
+        "name": "App Attention",
+        "description": "Global app ranks, velocity, rating drift, and company ownership."
+      },
+      {
+        "code": "BUZZ",
+        "name": "Social Mentions",
+        "description": "Daily X cashtag mentions, top posts, and market outliers."
+      },
+      {
+        "code": "STORES",
+        "name": "Store Footprints",
+        "description": "Physical retail and restaurant store counts and branch directories."
+      },
+      {
+        "code": "AKPI",
+        "name": "Operational KPIs & SSS",
+        "description": "High-frequency operational KPIs, same-store sales, and unit deliveries."
+      }
+    ]
+  },
+  "minGloom": "0.20.26"
+}

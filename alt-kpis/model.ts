@@ -47,6 +47,12 @@ export const KPI_PENDING_LABEL: Record<CloudAltKpiPendingStatus, string> = {
   scheduled: "scheduled",
 };
 
+/** A point as the pane reads it once `observedKpiSeries` has judged it: `status` only where it is not an observation. */
+export type KpiPoint = Omit<CloudAltKpiPoint, "status" | "periodStatus"> & { status?: CloudAltKpiPendingStatus };
+
+/** A series as the pane reads it: its points judged, and its latest value, date and changes those of an observation. */
+export type KpiSeries = Omit<CloudAltKpiSeries, "points"> & { points: KpiPoint[] };
+
 export type AltKpiSort = {
   column: "entityName" | "metricName" | "geography" | "frequency" | "latestValue" | "yoyPct" | "latestDate";
   direction: "asc" | "desc";
@@ -70,7 +76,7 @@ export function formatPctDelta(value: number | null | undefined): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`;
 }
 
-export function sortAltKpis(rows: readonly CloudAltKpiSeries[], sort: AltKpiSort): CloudAltKpiSeries[] {
+export function sortAltKpis(rows: readonly KpiSeries[], sort: AltKpiSort): KpiSeries[] {
   const dir = sort.direction === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
     switch (sort.column) {
@@ -109,34 +115,58 @@ function periodStart(lastDay: string, frequency: string): string {
 }
 
 /**
- * Whether a point is an observation on `today`, and what it is when not. A point dated after today cannot have been
- * observed: its period is still running once it has begun (the current month of a roll-up stamped at month end), and
- * is a schedule before (a lock-up calendar a year ahead). A point dated today or earlier is an observation unless the
- * service says its period is not over.
+ * The standing on `today` of a period the service says nothing of, from its date and the series' cadence alone. A
+ * point is stamped at the last day of its period, and a period is over only once that day has ended: read on the
+ * 31st, a month-end roll-up still lacks the 31st. So a point is an observation from the day after its date. Until
+ * then its period is running once it has begun (the current month of a monthly roll-up) and is a schedule before (a
+ * lock-up calendar a year ahead). Daily and event points cover the day they are dated.
  */
-export function kpiPointStatus(point: CloudAltKpiPoint, frequency: string, today: string): CloudAltKpiPendingStatus | null {
-  if (point.date > today) return periodStart(point.date, frequency) <= today ? "partial" : "scheduled";
-  return point.status ?? null;
+function datedPeriodStatus(lastDay: string, frequency: string, today: string): CloudAltKpiPendingStatus | null {
+  if (lastDay < today) return null;
+  return periodStart(lastDay, frequency) <= today ? "partial" : "scheduled";
+}
+
+/**
+ * Whether a point is an observation on `today` (null), and what it is when not. What the service states of the
+ * point's period is taken as stated, under either key and whatever the point's date: a month-end point it marks
+ * `scheduled` stays a schedule after the month has begun, and one it marks `complete` is an observation. Only a point
+ * it says nothing of is judged here, by `datedPeriodStatus`.
+ */
+export function kpiPointStatus(point: Pick<CloudAltKpiPoint, "date" | "status" | "periodStatus">, frequency: string, today: string): CloudAltKpiPendingStatus | null {
+  const stated = point.status ?? point.periodStatus;
+  if (stated === "complete") return null;
+  if (stated === "partial" || stated === "scheduled") return stated;
+  return datedPeriodStatus(point.date, frequency, today);
 }
 
 /**
  * A series as the pane reports it on `today`: every point that is not an observation marked, and the latest value,
- * its date and its changes taken from the newest complete period. A month in progress against a whole month a year
- * earlier is not a year-on-year change, and a scheduled month is not the latest figure. The trend stays only where
- * the service measured it to that same observation. A series whose points are all observations is returned as it is.
+ * its date and its changes those of the newest complete period. A month in progress against a whole month a year
+ * earlier is not a year-on-year change, and a scheduled month is not the latest figure.
+ *
+ * The latest date the service names stands when it is an observation: it reads the whole series, while the points
+ * are a window and hold numbers only. So a complete period reported with no number (a month marked suspended) keeps
+ * its date and shows no value, no change and no trend: those of the numeric period before it are not its own, whether
+ * or not the payload carries periods still to come. Only a latest that is not an observation (the date of a pending
+ * point, or with no point to judge a date whose period could still be running) is replaced, by the newest observed
+ * point and its own changes. The trend then goes: the service measured it to another date.
  */
-export function observedKpiSeries(series: CloudAltKpiSeries, today: string): CloudAltKpiSeries {
-  const points = series.points.map((point): CloudAltKpiPoint => {
+export function observedKpiSeries(series: CloudAltKpiSeries, today: string): KpiSeries {
+  const points = series.points.map((point): KpiPoint => {
+    const { status: _status, periodStatus: _periodStatus, ...rest } = point;
     const status = kpiPointStatus(point, series.frequency, today);
-    if (status === (point.status ?? null)) return point;
-    const { status: _stated, ...rest } = point;
     return status ? { ...rest, status } : rest;
   });
-  const pending = points.some((point) => point.status);
-  if (!pending && !(series.latestDate && series.latestDate > today)) return series;
+  const stated = series.latestDate;
+  const statedPoint = stated ? points.find((point) => point.date === stated) : undefined;
+  const statedIsObservation = stated !== null
+    && (statedPoint ? !statedPoint.status : datedPeriodStatus(stated, series.frequency, today) === null);
+  if (statedIsObservation) {
+    return series.latestValue === null ? { ...series, points, yoyPct: null, momPct: null, trend: null } : { ...series, points };
+  }
   const latest = points
     .filter((point) => !point.status)
-    .reduce<CloudAltKpiPoint | null>((newest, point) => (!newest || point.date > newest.date ? point : newest), null);
+    .reduce<KpiPoint | null>((newest, point) => (!newest || point.date > newest.date ? point : newest), null);
   return {
     ...series,
     points,
@@ -144,23 +174,23 @@ export function observedKpiSeries(series: CloudAltKpiSeries, today: string): Clo
     latestValue: latest?.value ?? null,
     yoyPct: latest?.yoyPct ?? null,
     momPct: latest?.momPct ?? null,
-    trend: latest && series.latestDate === latest.date ? series.trend : null,
+    trend: null,
   };
 }
 
 type KpiChartPoint = { date: Date; observedAt: Date; value: number };
 
-function chartPoint(point: CloudAltKpiPoint): KpiChartPoint {
+function chartPoint(point: KpiPoint): KpiChartPoint {
   const date = new Date(`${point.date}T00:00:00Z`);
   return { date, observedAt: date, value: point.value };
 }
 
-function oldestFirst(points: readonly CloudAltKpiPoint[]): CloudAltKpiPoint[] {
+function oldestFirst(points: readonly KpiPoint[]): KpiPoint[] {
   return [...points].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** The observations a chart draws as the series' line, oldest first. */
-export function kpiChartPoints(series: CloudAltKpiSeries | null): KpiChartPoint[] {
+export function kpiChartPoints(series: KpiSeries | null): KpiChartPoint[] {
   if (!series) return [];
   return oldestFirst(series.points.filter((point) => !point.status)).map(chartPoint);
 }
@@ -169,7 +199,7 @@ export function kpiChartPoints(series: CloudAltKpiSeries | null): KpiChartPoint[
  * The periods still running or yet to come, as a second line with its own name: it starts at the last observation, so
  * the two meet. Null for a series whose points are all observations.
  */
-export function kpiPendingChart(series: CloudAltKpiSeries | null): { label: string; points: KpiChartPoint[] } | null {
+export function kpiPendingChart(series: KpiSeries | null): { label: string; points: KpiChartPoint[] } | null {
   const pending = oldestFirst(series?.points.filter((point) => point.status) ?? []);
   if (!pending.length) return null;
   const lastObserved = kpiChartPoints(series).at(-1);
@@ -179,7 +209,7 @@ export function kpiPendingChart(series: CloudAltKpiSeries | null): { label: stri
   };
 }
 
-export function recentKpiPoints(series: CloudAltKpiSeries | null): CloudAltKpiPoint[] {
+export function recentKpiPoints(series: KpiSeries | null): KpiPoint[] {
   if (!series) return [];
   return [...series.points].sort((a, b) => b.date.localeCompare(a.date));
 }

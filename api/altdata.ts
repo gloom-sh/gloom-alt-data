@@ -86,13 +86,18 @@ export interface CloudAltStoresPayload {
 /** A point that is not an observation yet: its period is still running (`partial`) or has not begun (`scheduled`). */
 export type CloudAltKpiPendingStatus = "partial" | "scheduled";
 
+/** What the service can say of a point's period on the day of the read. */
+export type CloudAltKpiPeriodStatus = "complete" | CloudAltKpiPendingStatus;
+
 export interface CloudAltKpiPoint {
   date: string;
   value: number;
   yoyPct: number | null;
   momPct: number | null;
-  /** Absent on an observation. */
-  status?: CloudAltKpiPendingStatus;
+  /** The standing of the point's period, when the service states it. The KPI board states it for a point that is not an observation. */
+  status?: CloudAltKpiPeriodStatus;
+  /** The same statement under the key the service's series reads carry. `status` is read first. */
+  periodStatus?: CloudAltKpiPeriodStatus;
 }
 
 export interface CloudAltKpiSeries {

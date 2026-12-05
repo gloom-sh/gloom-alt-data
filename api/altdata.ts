@@ -83,11 +83,16 @@ export interface CloudAltStoresPayload {
   summaries: CloudAltStoreBoardRow[];
 }
 
+/** A point that is not an observation yet: its period is still running (`partial`) or has not begun (`scheduled`). */
+export type CloudAltKpiPendingStatus = "partial" | "scheduled";
+
 export interface CloudAltKpiPoint {
   date: string;
   value: number;
   yoyPct: number | null;
   momPct: number | null;
+  /** Absent on an observation. */
+  status?: CloudAltKpiPendingStatus;
 }
 
 export interface CloudAltKpiSeries {

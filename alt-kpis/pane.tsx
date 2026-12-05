@@ -27,10 +27,15 @@ import { loadAltKpis } from "./client";
 import {
   ALT_KPI_COLUMNS,
   ALT_KPI_COUNTRY_OPTIONS,
+  ALT_KPI_PENDING_POINT_COLUMNS,
   ALT_KPI_POINT_COLUMNS,
+  KPI_PENDING_LABEL,
   formatKpiValue,
   formatPctDelta,
   kpiChartPoints,
+  kpiPendingChart,
+  kpiToday,
+  observedKpiSeries,
   recentKpiPoints,
   sortAltKpis,
   type AltKpiSort,
@@ -56,12 +61,17 @@ function renderSeriesCell(row: CloudAltKpiSeries, column: DataTableColumn, _inde
 
 function renderPointCell(unit: string) {
   return (row: CloudAltKpiPoint, column: DataTableColumn, _index: number, state: { selected: boolean }): DataTableCell => {
+    // A period still running has no change to state: a few days of a month against a whole month is not one.
+    const running = row.status === "partial";
     const text =
       column.id === "date" ? row.date
         : column.id === "value" ? formatKpiValue(row.value, unit)
-        : column.id === "yoyPct" ? formatPctDelta(row.yoyPct)
-        : formatPctDelta(row.momPct);
+        : column.id === "yoyPct" ? formatPctDelta(running ? null : row.yoyPct)
+        : column.id === "momPct" ? formatPctDelta(running ? null : row.momPct)
+        : row.status ? KPI_PENDING_LABEL[row.status] : "";
     if (state.selected) return { text, color: colors.selectedText };
+    // A period that is not an observation yet reads as context, without the colour of a measured change.
+    if (row.status) return { text, color: colors.textMuted };
     if (column.id === "yoyPct") {
       return { text, color: row.yoyPct == null ? colors.textMuted : row.yoyPct > 0 ? colors.positive : row.yoyPct < 0 ? colors.negative : colors.text };
     }
@@ -69,27 +79,46 @@ function renderPointCell(unit: string) {
   };
 }
 
+/**
+ * What the chart draws of a series: its observations as one line, and any period still running or yet to come as a
+ * second, muted line the legend names (`Scheduled`, `In progress`), so a forward calendar never reads as history.
+ */
+function useKpiChartSeries(series: CloudAltKpiSeries | null, label: string) {
+  return useMemo(() => {
+    if (!series) return { drawable: false, chart: [] };
+    const observed = kpiChartPoints(series);
+    const pending = kpiPendingChart(series);
+    return {
+      // A line needs two points: the observations, or the last of them and what is scheduled after it.
+      drawable: observed.length > 1 || (pending?.points.length ?? 0) > 1,
+      chart: [
+        staticSeries(observed, { id: series.seriesId, label, color: colors.borderFocused, style: "line", calendarSpaced: true }),
+        ...(pending ? [staticSeries(pending.points, { id: `${series.seriesId}:pending`, label: pending.label, color: colors.textMuted, style: "line", calendarSpaced: true })] : []),
+      ],
+    };
+  }, [series, label]);
+}
+
 function SeriesDetail({ item, width, height, focused }: { item: CloudAltKpiSeries; width: number; height: number; focused: boolean }) {
   const points = useMemo(() => recentKpiPoints(item), [item]);
-  const chartPoints = useMemo(() => kpiChartPoints(item), [item]);
+  const { drawable, chart: chartSeries } = useKpiChartSeries(item, item.metricName);
   const chartHeight = height >= 16 ? Math.max(5, Math.min(11, Math.floor(height * 0.36))) : 0;
-  const chartSeries = useMemo(
-    () => [staticSeries(chartPoints, { id: item.seriesId, label: item.metricName, color: colors.borderFocused, style: "line", calendarSpaced: true })],
-    [chartPoints, item.seriesId, item.metricName],
-  );
+  const pending = points.some((point) => point.status);
+  // The row the table marks is the latest observation: scheduled and running periods sit above it.
+  const latestIndex = points.findIndex((point) => !point.status);
   return (
     <DataTableStackView<CloudAltKpiPoint, DataTableColumn>
       focused={focused}
       rootWidth={width}
       rootHeight={height}
       emptyStateTitle="No observations recorded yet."
-      columns={ALT_KPI_POINT_COLUMNS}
+      columns={pending ? ALT_KPI_PENDING_POINT_COLUMNS : ALT_KPI_POINT_COLUMNS}
       items={points}
       freezeFirstColumn
       getItemKey={(row) => row.date}
       renderCell={renderPointCell(item.unit)}
       resetScrollKey={item.seriesId}
-      selection={{ kind: "index", selectedIndex: points.length ? 0 : -1, onChange: () => undefined }}
+      selection={{ kind: "index", selectedIndex: latestIndex, onChange: () => undefined }}
       sortColumnId="date"
       sortDirection="desc"
       detailOpen={false}
@@ -106,7 +135,7 @@ function SeriesDetail({ item, width, height, focused }: { item: CloudAltKpiSerie
               { id: "unit", label: "Unit", value: item.unit },
             ]}
           />
-          {chartHeight > 0 && chartPoints.length > 1 ? (
+          {chartHeight > 0 && drawable ? (
             <CompositeChart width={width} height={chartHeight} panels={PANELS} series={chartSeries} />
           ) : null}
         </Box>
@@ -171,20 +200,24 @@ export function AltKpisPane({ width, height, focused }: Pick<PaneProps, "width" 
     notices: resource.data?.refreshError ? [resource.data.refreshError] : [],
   });
 
-  const rows = useMemo(() => (data ? sortAltKpis(data.series, sort) : []), [data, sort]);
+  // Latest values, dates and changes are those of each series' newest complete period, whatever the service sent.
+  const todayUtc = kpiToday();
+  const rows = useMemo(
+    () => (data ? sortAltKpis(data.series.map((series) => observedKpiSeries(series, todayUtc)), sort) : []),
+    [data, sort, todayUtc],
+  );
   const selectedIndex = Math.max(0, rows.findIndex((r) => r.seriesId === selectedId));
   const selectedSeries = rows[selectedIndex] ?? rows[0] ?? null;
   const openSeries = rows.find((r) => r.seriesId === openId) ?? null;
 
-  const previewChartPoints = useMemo(() => kpiChartPoints(selectedSeries), [selectedSeries]);
-  const previewChartSeries = useMemo(
-    () => selectedSeries ? [staticSeries(previewChartPoints, { id: selectedSeries.seriesId, label: `${selectedSeries.entityName} · ${selectedSeries.metricName}`, color: colors.borderFocused, style: "line", calendarSpaced: true })] : [],
-    [selectedSeries, previewChartPoints],
+  const { drawable: previewDrawable, chart: previewChartSeries } = useKpiChartSeries(
+    selectedSeries,
+    selectedSeries ? `${selectedSeries.entityName} · ${selectedSeries.metricName}` : "",
   );
   const chartHeight = height >= 18 ? Math.max(5, Math.min(10, Math.floor(height * 0.3))) : 0;
 
-  const todayUtc = new Date().toISOString().slice(0, 10);
-  const asOfDay = data?.asOf?.slice(0, 10) ?? null;
+  // The newest observation on the board: a schedule's last month is not when the data is from.
+  const asOfDay = rows.reduce<string | null>((newest, row) => (row.latestDate && (!newest || row.latestDate > newest) ? row.latestDate : newest), null);
 
   usePaneStatusLinkFooter({
     registrationId: "alt-kpis",
@@ -258,7 +291,7 @@ export function AltKpisPane({ width, height, focused }: Pick<PaneProps, "width" 
                     ]}
                   />
                 ) : null}
-                {chartHeight > 0 && previewChartPoints.length > 1 ? (
+                {chartHeight > 0 && previewDrawable ? (
                   <CompositeChart width={width} height={chartHeight} panels={PANELS} series={previewChartSeries} />
                 ) : null}
               </Box>

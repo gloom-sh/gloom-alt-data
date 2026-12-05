@@ -112,7 +112,8 @@ function SeriesDetail({ item, width, height, focused }: { item: KpiSeries; width
   const chartHeight = height >= 16 ? Math.max(5, Math.min(11, Math.floor(height * 0.36))) : 0;
   const pending = points.some((point) => point.status);
   // The row the table marks is the latest observation: scheduled and running periods sit above it. A latest period
-  // with no number has no row here, and then none is marked: the numeric row before it is not the latest.
+  // with no number has no row here, nor has one older than the points sent: then no row is marked, where the table
+  // would otherwise mark its first, a period still to come or the numeric period before the latest.
   const latestIndex = points.findIndex((point) => !point.status && point.date === item.latestDate);
   return (
     <DataTableStackView<KpiPoint, DataTableColumn>
@@ -126,7 +127,7 @@ function SeriesDetail({ item, width, height, focused }: { item: KpiSeries; width
       getItemKey={(row) => row.date}
       renderCell={renderPointCell(item.unit)}
       resetScrollKey={item.seriesId}
-      selection={{ kind: "index", selectedIndex: latestIndex, onChange: () => undefined }}
+      selection={latestIndex >= 0 ? { kind: "index", selectedIndex: latestIndex, onChange: () => undefined } : { kind: "none" }}
       sortColumnId="date"
       sortDirection="desc"
       detailOpen={false}

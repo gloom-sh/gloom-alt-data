@@ -1,5 +1,6 @@
 import type { HeadlessPaneDefinition } from "gloomberb/types/plugin";
 import { argumentText } from "gloomberb/utils";
+import { altApi } from "../api/cloud";
 import { fetchAltKpis } from "./client";
 import { formatKpiValue, formatPctDelta, kpiToday, observedKpiSeries } from "./model";
 
@@ -28,7 +29,7 @@ export const altKpisHeadless: HeadlessPaneDefinition<"bundle"> = {
     const metric = typeof args.options.metric === "string" ? args.options.metric.trim() : undefined;
     const payload = await fetchAltKpis(
       { ...(query ? { q: query } : {}), ...(country ? { country } : {}), ...(metric ? { metric } : {}), limit: 40 },
-      ctx.apiClient,
+      altApi,
     );
     // The same reading as the pane: each series' latest value is its newest complete period.
     const today = kpiToday();

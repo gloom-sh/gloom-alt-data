@@ -2,6 +2,7 @@ import { MISSING_VALUE } from "gloomberb/utils";
 import type { HeadlessPaneColumn, HeadlessPaneDefinition, HeadlessPaneRow } from "gloomberb/types/plugin";
 import type { DataTableColumn } from "gloomberb/components";
 import type { AppAttentionPayload, AppChart } from "../api/app-attention";
+import { altApi } from "../api/cloud";
 import type { HiringBoard, HiringPayload } from "../api/hiring";
 import { fetchAppRank, fetchAttention, fetchBuilding, fetchMoves, fetchSignals, type BuildingPayload, type SignalsPayload } from "./client";
 import { companyDataNotes } from "gloomberb/utils";
@@ -115,21 +116,21 @@ export function attentionHeadless(kind: AttentionKind): HeadlessPaneDefinition<"
     async load(args, ctx) {
       if (kind === "apps" && typeof args.options.appId === "string" && args.options.appId) {
         const store = args.options.store === "google-play" ? "google-play" : "app-store";
-        const rank = await fetchAppRank({ store, appId: args.options.appId, name: args.options.appId, country: String(args.options.country || (store === "google-play" ? "GLOBAL" : "US")).toUpperCase(), chart: (args.options.chart || (store === "google-play" ? "unranked" : "free")) as AppChart }, Number(args.options.days) || 90, Number(args.options.offset) || 0, ctx.signal, ctx.apiClient, Number(args.options.limit) || 100);
+        const rank = await fetchAppRank({ store, appId: args.options.appId, name: args.options.appId, country: String(args.options.country || (store === "google-play" ? "GLOBAL" : "US")).toUpperCase(), chart: (args.options.chart || (store === "google-play" ? "unranked" : "free")) as AppChart }, Number(args.options.days) || 90, Number(args.options.offset) || 0, ctx.signal, altApi, Number(args.options.limit) || 100);
         return { complete: rank.access === "pro" && rank.page.nextOffset === null, sections: [{ title: "App rank history", rows: rank.rankHistory }], metadata: { nextOffset: rank.page.nextOffset, preview: rank.access === "preview", lockedRows: rank.locked, provenance: rank } };
       }
       const movesFilter: HiringMovesFilter = typeof args.options.moves === "string" && isMovesFilter(args.options.moves) ? args.options.moves : "moves";
       // Moves are their own read; a server without them leaves the rest of the report as it was.
       const failed = (error: unknown) => error instanceof Error ? error : new Error(String(error));
-      const movesRead = kind === "hiring" ? fetchMoves(args.symbols[0], { filter: movesFilter }, ctx.apiClient, ctx.signal).catch(failed) : null;
+      const movesRead = kind === "hiring" ? fetchMoves(args.symbols[0], { filter: movesFilter }, altApi, ctx.signal).catch(failed) : null;
       // So are Expansion and Anomalies: a company's both groups in one read, the board one read each.
       const signalsKind = typeof args.options.kind === "string" ? args.options.kind : "all";
       const signalsRead = kind !== "hiring" ? null : Promise.all((args.symbols[0] ? ["expansion" as const] : SIGNAL_GROUPS).map((group) =>
-        fetchSignals(group, args.symbols[0], { filter: isSignalsFilter(group, signalsKind) ? signalsKind : "all" }, ctx.apiClient, ctx.signal))).catch(failed);
+        fetchSignals(group, args.symbols[0], { filter: isSignalsFilter(group, signalsKind) ? signalsKind : "all" }, altApi, ctx.signal))).catch(failed);
       // And Building.
       const dimension = typeof args.options.dimension === "string" && isBuildingFilter(args.options.dimension) ? args.options.dimension : "all";
-      const buildingRead = kind === "hiring" ? fetchBuilding(args.symbols[0], { filter: dimension }, ctx.apiClient, ctx.signal).catch(failed) : null;
-      const data = await fetchAttention(kind, args.symbols[0], { limit: Number(args.options.limit) || 100, offset: Number(args.options.offset) || 0, ...(typeof args.options.country === "string" ? { country: args.options.country } : {}), ...(typeof args.options.chart === "string" ? { chart: args.options.chart as AppChart } : {}), days: Number(args.options.days) || 90 }, ctx.apiClient);
+      const buildingRead = kind === "hiring" ? fetchBuilding(args.symbols[0], { filter: dimension }, altApi, ctx.signal).catch(failed) : null;
+      const data = await fetchAttention(kind, args.symbols[0], { limit: Number(args.options.limit) || 100, offset: Number(args.options.offset) || 0, ...(typeof args.options.country === "string" ? { country: args.options.country } : {}), ...(typeof args.options.chart === "string" ? { chart: args.options.chart as AppChart } : {}), days: Number(args.options.days) || 90 }, altApi);
       const filtered = typeof args.options.country === "string" && !!args.options.country || typeof args.options.chart === "string" && !!args.options.chart;
       const model = kind === "hiring" ? hiringModel(data as HiringPayload | HiringBoard) : appsModel(data as AppAttentionPayload, undefined, filtered);
       const offset = Number(args.options.offset) || 0;

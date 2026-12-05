@@ -1,4 +1,5 @@
 import { MISSING_VALUE } from "gloomberb/utils";
+import { altApi } from "../api/cloud";
 import type { SocialMentionsRange, SocialOutlierRow } from "../api/social-mentions";
 import type { HeadlessPaneDefinition } from "gloomberb/types/plugin";
 import { explainRefusal } from "gloomberb/cloud";
@@ -62,7 +63,7 @@ export const socialMentionsHeadless: HeadlessPaneDefinition<"bundle"> = {
       // The ranking's query as the pane reads it from the same state.
       const query = socialOutliersQueryFrom(args.options);
       const data = (await loadSocialOutliers(query, { limit: Number(args.options.limit) || SOCIAL_OUTLIER_PANE_ROWS,
-        force: ctx.refresh === true, client: ctx.apiClient, names: ctx.marketData, signal: ctx.signal })
+        force: ctx.refresh === true, client: altApi, names: ctx.marketData, signal: ctx.signal })
         .catch(async (error: unknown) => { throw await explainRefusal(error, socialMentionsLockNote, { symbol: null, context: ctx }); })).payload;
       const today = data.window === "today";
       return { complete: true,
@@ -87,7 +88,7 @@ export const socialMentionsHeadless: HeadlessPaneDefinition<"bundle"> = {
     }
     const range = (["1y", "5y", "max"].includes(String(args.options.range)) ? args.options.range : "1y") as SocialMentionsRange;
     const symbol = String(args.symbols[0]).toUpperCase();
-    const data = await fetchSocialMentions(symbol, range, ctx.apiClient)
+    const data = await fetchSocialMentions(symbol, range, altApi)
       .catch(async (error: unknown) => { throw await explainRefusal(error, socialMentionsLockNote, { symbol, context: ctx }); });
     return { complete: !data.pending.length, errors: data.warnings,
       sections: [{ title: "Daily posts on X", columns: [

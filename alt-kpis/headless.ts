@@ -1,7 +1,8 @@
 import type { HeadlessPaneDefinition } from "gloomberb/types/plugin";
 import { argumentText } from "gloomberb/utils";
+import { altApi } from "../api/cloud";
 import { fetchAltKpis } from "./client";
-import { formatKpiValue, formatPctDelta } from "./model";
+import { formatKpiValue, formatPctDelta, kpiToday, observedKpiSeries } from "./model";
 
 export const altKpisHeadless: HeadlessPaneDefinition<"bundle"> = {
   shape: "bundle",
@@ -28,8 +29,12 @@ export const altKpisHeadless: HeadlessPaneDefinition<"bundle"> = {
     const metric = typeof args.options.metric === "string" ? args.options.metric.trim() : undefined;
     const payload = await fetchAltKpis(
       { ...(query ? { q: query } : {}), ...(country ? { country } : {}), ...(metric ? { metric } : {}), limit: 40 },
-      ctx.apiClient,
+      altApi,
     );
+    // The same reading as the pane: each series' latest value is its newest complete period.
+    const today = kpiToday();
+    const series = payload.series.map((s) => observedKpiSeries(s, today));
+    const asOf = series.reduce<string | null>((newest, s) => (s.latestDate && (!newest || s.latestDate > newest) ? s.latestDate : newest), null);
     return {
       sections: [
         {
@@ -44,7 +49,7 @@ export const altKpisHeadless: HeadlessPaneDefinition<"bundle"> = {
             { key: "yoyPct", header: "YoY %", align: "right", format: (v) => formatPctDelta(typeof v === "number" ? v : null) },
             { key: "latestDate", header: "As of" },
           ],
-          rows: payload.series.map((s) => ({
+          rows: series.map((s) => ({
             entityName: s.entityName,
             primarySymbol: s.primarySymbol,
             metricName: s.metricName,
@@ -60,7 +65,7 @@ export const altKpisHeadless: HeadlessPaneDefinition<"bundle"> = {
       ],
       freshness: { source: "Tracked operational KPIs", status: "not-a-feed" as const, basis: "observed disclosures and indicators", oldest: null },
       complete: payload.locked === 0,
-      metadata: { asOf: payload.asOf, entity: payload.entity, locked: payload.locked },
+      metadata: { asOf, entity: payload.entity, locked: payload.locked },
     };
   },
 };

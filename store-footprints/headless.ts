@@ -1,5 +1,6 @@
 import type { HeadlessPaneDefinition } from "gloomberb/types/plugin";
 import { argumentText } from "gloomberb/utils";
+import { altApi } from "../api/cloud";
 import { fetchAltStores } from "./client";
 import { formatRating, formatSignedDelta, formatStoreCount } from "./model";
 
@@ -26,7 +27,7 @@ export const storeFootprintsHeadless: HeadlessPaneDefinition<"bundle"> = {
     const country = typeof args.options.country === "string" ? args.options.country.trim().toUpperCase() : undefined;
     const payload = await fetchAltStores(
       { ...(query ? { q: query } : {}), ...(country ? { country } : {}), limit: 80 },
-      ctx.apiClient,
+      altApi,
     );
     const freshness = { source: "Tracked store footprints", status: "not-a-feed" as const, basis: "observed locations", oldest: null };
     if (payload.mode === "entity" && payload.entity) {

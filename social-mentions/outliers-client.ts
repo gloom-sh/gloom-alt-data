@@ -7,7 +7,6 @@ import type {
   SocialOutlierWindow,
 } from "../api/social-mentions";
 import { createPluginCache } from "gloomberb/utils";
-import type { HeadlessPaneApiClient } from "gloomberb/types/plugin";
 import { isFiniteNumber, isIsoInstant, isNonNegative, isNonNegativeInt, isNullableFinite, isNullableString } from "gloomberb/utils";
 import { cachedCloudResource, cloudDisplayCacheKey, loadCloudResource, unavailableOnServer, type CloudResource } from "gloomberb/cloud";
 import { CLOUD_SESSION_REQUIRED } from "gloomberb/cloud";
@@ -81,7 +80,7 @@ export async function loadSocialOutliers(
   }: {
     limit?: number;
     force?: boolean;
-    client?: Pick<HeadlessPaneApiClient, "getCloudSocialOutliers">;
+    client?: Pick<typeof apiClient, "getCloudSocialOutliers">;
     /** Names each ticker as search does, in one batched request; without it the screener's stored names stand. */
     names?: OutlierNameSource;
     signal?: AbortSignal;

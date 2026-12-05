@@ -10,7 +10,8 @@ test("exports all 5 alt-data panes", () => {
 
 const TODAY = "2026-12-05";
 
-function point(date: string, value: number, yoyPct: number | null = null, momPct: number | null = null): CloudAltKpiPoint {
+/** A point the service says nothing of. */
+function point(date: string, value: number, yoyPct: number | null = null, momPct: number | null = null): Omit<CloudAltKpiPoint, "status" | "periodStatus"> {
   return { date, value, yoyPct, momPct };
 }
 
@@ -43,8 +44,11 @@ test("AKPI's latest value, date and changes come from the newest complete period
   const rollup = observedKpiSeries(running, TODAY);
   expect(rollup).toMatchObject({ latestDate: "2026-11-30", latestValue: 10, yoyPct: 150, trend: null });
   expect(rollup.points.at(-1)).toMatchObject({ date: "2026-12-31", status: "partial" });
-  // The month's row is the observation once the month has run, and the series is left as the service sent it.
-  expect(observedKpiSeries(running, "2026-12-31")).toBe(running);
+  // On the 31st the month still lacks its last day. Its row is the observation from 1 January, as the service sent it.
+  expect(observedKpiSeries(running, "2026-12-31")).toMatchObject({ latestDate: "2026-11-30", latestValue: 10, yoyPct: 150, trend: null });
+  const ended = observedKpiSeries(running, "2027-01-01");
+  expect(ended).toMatchObject({ latestDate: "2026-12-31", latestValue: 2, yoyPct: -88.89, trend: "decelerating" });
+  expect(ended.points.some((p) => p.status)).toBe(false);
   // A trend the service measured to the complete month stays; one measured to a row that is not an observation goes.
   expect(observedKpiSeries({ ...running, latestDate: "2026-11-30", latestValue: 10, yoyPct: 150, trend: "accelerating" }, TODAY))
     .toMatchObject({ latestDate: "2026-11-30", latestValue: 10, yoyPct: 150, trend: "accelerating" });
@@ -57,15 +61,18 @@ test("AKPI's latest value, date and changes come from the newest complete period
   expect(observedKpiSeries(kpi({ latestDate: "2027-01-31", latestValue: 111, yoyPct: -0.88, points: [point("2027-01-31", 111, -0.88)] }), TODAY))
     .toMatchObject({ latestDate: null, latestValue: null, yoyPct: null, trend: null });
 
-  const daily = kpi({ seriesId: "daily", frequency: "daily", latestDate: TODAY, latestValue: 22.21, points: [point("2026-12-04", 24.45), point(TODAY, 22.21)] });
-  expect(observedKpiSeries(daily, TODAY)).toBe(daily);
-  expect(kpiPointStatus(point("2026-12-06", 20), "daily", TODAY)).toBe("scheduled");
-  expect(kpiPointStatus(point("2026-12-07", 20), "weekly", TODAY)).toBe("partial");
-  expect(kpiPointStatus(point("2027-03-31", 20), "quarterly", TODAY)).toBe("scheduled");
+  // A daily count dated today is the day so far: yesterday's is the latest, and a series observed through yesterday is left alone.
+  const today = observedKpiSeries(kpi({
+    seriesId: "today", frequency: "daily", latestDate: TODAY, latestValue: 22.21, points: [point("2026-12-03", 24.45, 3), point(TODAY, 22.21, -40)],
+  }), TODAY);
+  expect(today).toMatchObject({ latestDate: "2026-12-03", latestValue: 24.45, yoyPct: 3 });
+  const settled = kpi({ seriesId: "daily", frequency: "daily", latestDate: "2026-12-04", latestValue: 24.45, yoyPct: 3, trend: "stable", points: [point("2026-12-03", 22.21), point("2026-12-04", 24.45, 3)] });
+  const daily = observedKpiSeries(settled, TODAY);
+  expect(daily).toMatchObject({ latestDate: "2026-12-04", latestValue: 24.45, yoyPct: 3, trend: "stable" });
 
-  // Sorted by As of, newest first: today's observation leads, not a month of next year.
-  expect(sortAltKpis([calendar, rollup, daily], { column: "latestDate", direction: "desc" }).map((row) => [row.seriesId, row.latestDate]))
-    .toEqual([["daily", TODAY], ["calendar", "2026-11-30"], ["rollup", "2026-11-30"]]);
+  // Sorted by As of, newest first: the newest observation leads, not a month of next year.
+  expect(sortAltKpis([calendar, rollup, today, daily], { column: "latestDate", direction: "desc" }).map((row) => [row.seriesId, row.latestDate]))
+    .toEqual([["daily", "2026-12-04"], ["today", "2026-12-03"], ["calendar", "2026-11-30"], ["rollup", "2026-11-30"]]);
 
   // The chart's line is the observations; what is running or scheduled is a second line that says so, from the last observation on.
   expect(kpiChartPoints(calendar).map((p) => p.value)).toEqual([136, 126]);
@@ -74,4 +81,71 @@ test("AKPI's latest value, date and changes come from the newest complete period
   expect(kpiPendingChart(rollup)).toMatchObject({ label: "In progress" });
   expect(kpiPendingChart(rollup)!.points.map((p) => p.value)).toEqual([10, 2]);
   expect(kpiPendingChart(daily)).toBeNull();
+});
+
+function shiftDay(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+test("a period is an observation once its last day has ended, on every cadence, unless the service says what it is", () => {
+  // With no word from the service a point is judged by its date, the last day of its period, and the cadence: a
+  // schedule before the period begins, in progress from its first day to the end of its last, an observation after.
+  const periods: Array<[frequency: string, firstDay: string, lastDay: string]> = [
+    ["daily", "2026-12-05", "2026-12-05"],
+    ["weekly", "2026-11-30", "2026-12-06"],
+    ["ten_day", "2026-12-01", "2026-12-10"],
+    ["ten_day", "2026-12-11", "2026-12-20"],
+    ["ten_day", "2026-02-21", "2026-02-28"],
+    ["monthly", "2026-12-01", "2026-12-31"],
+    ["monthly", "2028-02-01", "2028-02-29"],
+    ["quarterly", "2026-10-01", "2026-12-31"],
+    ["event", "2026-12-05", "2026-12-05"],
+  ];
+  for (const [frequency, firstDay, lastDay] of periods) {
+    const on = (day: string) => kpiPointStatus(point(lastDay, 1), frequency, day);
+    expect([frequency, lastDay, on(shiftDay(firstDay, -1)), on(firstDay), on(lastDay), on(shiftDay(lastDay, 1))])
+      .toEqual([frequency, lastDay, "scheduled", "partial", "partial", null]);
+  }
+
+  // What the service states is taken as stated, under either key, before any date is read: a month-end point it calls
+  // scheduled is not in progress five days into the month, and one it calls complete is an observation on its last day.
+  const monthEnd = point("2026-12-31", 5, -50);
+  expect(kpiPointStatus(monthEnd, "monthly", TODAY)).toBe("partial");
+  expect(kpiPointStatus({ ...monthEnd, status: "scheduled" }, "monthly", TODAY)).toBe("scheduled");
+  expect(kpiPointStatus({ ...monthEnd, periodStatus: "scheduled" }, "monthly", TODAY)).toBe("scheduled");
+  expect(kpiPointStatus({ ...monthEnd, status: "complete" }, "monthly", "2026-12-31")).toBeNull();
+  expect(kpiPointStatus({ ...monthEnd, periodStatus: "complete" }, "monthly", TODAY)).toBeNull();
+  expect(kpiPointStatus({ ...point("2026-11-30", 5), periodStatus: "partial" }, "monthly", TODAY)).toBe("partial");
+  expect(kpiPointStatus({ ...monthEnd, status: "partial", periodStatus: "scheduled" }, "monthly", TODAY)).toBe("partial");
+
+  // The pane reads one key: a point that is not an observation carries `status`, and an observation carries neither.
+  const stated = observedKpiSeries(kpi({
+    latestDate: "2026-11-30", latestValue: 9, yoyPct: 80, trend: "stable",
+    points: [
+      { ...point("2026-11-30", 9, 80), periodStatus: "complete" },
+      { ...point("2026-12-31", 5, -50), periodStatus: "scheduled" },
+      { ...point("2027-01-31", 7, 10), status: "scheduled" },
+    ],
+  }), TODAY);
+  expect(stated.points).toEqual([point("2026-11-30", 9, 80), { ...point("2026-12-31", 5, -50), status: "scheduled" as const }, { ...point("2027-01-31", 7, 10), status: "scheduled" as const }]);
+  expect(stated).toMatchObject({ latestDate: "2026-11-30", latestValue: 9, yoyPct: 80, trend: "stable" });
+  expect(kpiPendingChart(stated)).toMatchObject({ label: "Scheduled" });
+});
+
+test("a complete period reported with no number keeps its date and shows no value, change or trend", () => {
+  // November is complete and was reported as text, so it is not among the points, which hold numbers only. The
+  // changes and trend a service may still send with it are October's.
+  const valueless = kpi({
+    latestDate: "2026-11-30", latestValue: null, yoyPct: 12.5, momPct: 12.5, trend: "accelerating",
+    points: [point("2026-09-30", 8, 10, 1), point("2026-10-31", 9, 12.5, 12.5)],
+  });
+  const blank = { latestDate: "2026-11-30", latestValue: null, yoyPct: null, momPct: null, trend: null };
+  expect(observedKpiSeries(valueless, TODAY)).toMatchObject(blank);
+  // The same with periods still to come in the payload, dated or stated: October is not picked in November's place.
+  const withPending = observedKpiSeries({ ...valueless, points: [...valueless.points, point("2026-12-31", 2, -80, -77.78), { ...point("2027-01-31", 7, 10), status: "scheduled" }] }, TODAY);
+  expect(withPending).toMatchObject(blank);
+  expect(withPending.points.map((p) => p.status ?? "observed")).toEqual(["observed", "observed", "partial", "scheduled"]);
+  // Once November has its number, its changes and the trend measured to it are shown.
+  expect(observedKpiSeries({ ...valueless, latestValue: 10, yoyPct: 25, momPct: 11.11, points: [...valueless.points, point("2026-11-30", 10, 25, 11.11), point("2026-12-31", 2, -80, -77.78)] }, TODAY))
+    .toMatchObject({ latestDate: "2026-11-30", latestValue: 10, yoyPct: 25, momPct: 11.11, trend: "accelerating" });
 });

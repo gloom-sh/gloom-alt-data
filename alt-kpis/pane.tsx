@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from "react";
-import type { CloudAltKpiPoint, CloudAltKpiSeries } from "../api/altdata";
 import {
   CompositeChart,
   DataTableStackView,
@@ -39,11 +38,13 @@ import {
   recentKpiPoints,
   sortAltKpis,
   type AltKpiSort,
+  type KpiPoint,
+  type KpiSeries,
 } from "./model";
 
 const PANELS = [{ id: "main" }];
 
-function renderSeriesCell(row: CloudAltKpiSeries, column: DataTableColumn, _index: number, state: { selected: boolean }): DataTableCell {
+function renderSeriesCell(row: KpiSeries, column: DataTableColumn, _index: number, state: { selected: boolean }): DataTableCell {
   const text =
     column.id === "entityName" ? row.entityName
       : column.id === "metricName" ? row.metricName
@@ -60,7 +61,7 @@ function renderSeriesCell(row: CloudAltKpiSeries, column: DataTableColumn, _inde
 }
 
 function renderPointCell(unit: string) {
-  return (row: CloudAltKpiPoint, column: DataTableColumn, _index: number, state: { selected: boolean }): DataTableCell => {
+  return (row: KpiPoint, column: DataTableColumn, _index: number, state: { selected: boolean }): DataTableCell => {
     // A period still running has no change to state: a few days of a month against a whole month is not one.
     const running = row.status === "partial";
     const text =
@@ -82,8 +83,14 @@ function renderPointCell(unit: string) {
 /**
  * What the chart draws of a series: its observations as one line, and any period still running or yet to come as a
  * second, muted line the legend names (`Scheduled`, `In progress`), so a forward calendar never reads as history.
+ *
+ * That second line is the dashed one, and the order of the two is what makes it so. The app's chart has no dashed
+ * kind of series (`style` names the mark: line, area, columns). It tells the lines of one plot apart by more than
+ * colour: the first is drawn solid and the second with its dashed cue, in the plot and in the legend, and with its own
+ * mark where a terminal draws the chart in cells. The observations are listed first even when the series has none
+ * yet, so the pending line is the second line of every chart that has one.
  */
-function useKpiChartSeries(series: CloudAltKpiSeries | null, label: string) {
+function useKpiChartSeries(series: KpiSeries | null, label: string) {
   return useMemo(() => {
     if (!series) return { drawable: false, chart: [] };
     const observed = kpiChartPoints(series);
@@ -99,15 +106,17 @@ function useKpiChartSeries(series: CloudAltKpiSeries | null, label: string) {
   }, [series, label]);
 }
 
-function SeriesDetail({ item, width, height, focused }: { item: CloudAltKpiSeries; width: number; height: number; focused: boolean }) {
+function SeriesDetail({ item, width, height, focused }: { item: KpiSeries; width: number; height: number; focused: boolean }) {
   const points = useMemo(() => recentKpiPoints(item), [item]);
   const { drawable, chart: chartSeries } = useKpiChartSeries(item, item.metricName);
   const chartHeight = height >= 16 ? Math.max(5, Math.min(11, Math.floor(height * 0.36))) : 0;
   const pending = points.some((point) => point.status);
-  // The row the table marks is the latest observation: scheduled and running periods sit above it.
-  const latestIndex = points.findIndex((point) => !point.status);
+  // The row the table marks is the latest observation: scheduled and running periods sit above it. A latest period
+  // with no number has no row here, nor has one older than the points sent: then no row is marked, where the table
+  // would otherwise mark its first, a period still to come or the numeric period before the latest.
+  const latestIndex = points.findIndex((point) => !point.status && point.date === item.latestDate);
   return (
-    <DataTableStackView<CloudAltKpiPoint, DataTableColumn>
+    <DataTableStackView<KpiPoint, DataTableColumn>
       focused={focused}
       rootWidth={width}
       rootHeight={height}
@@ -118,7 +127,7 @@ function SeriesDetail({ item, width, height, focused }: { item: CloudAltKpiSerie
       getItemKey={(row) => row.date}
       renderCell={renderPointCell(item.unit)}
       resetScrollKey={item.seriesId}
-      selection={{ kind: "index", selectedIndex: latestIndex, onChange: () => undefined }}
+      selection={latestIndex >= 0 ? { kind: "index", selectedIndex: latestIndex, onChange: () => undefined } : { kind: "none" }}
       sortColumnId="date"
       sortDirection="desc"
       detailOpen={false}
@@ -252,7 +261,7 @@ export function AltKpisPane({ width, height, focused }: Pick<PaneProps, "width" 
         emptyTitle="No operational KPI series matched this filter."
       >
         {data ? (
-          <DataTableStackView<CloudAltKpiSeries, DataTableColumn>
+          <DataTableStackView<KpiSeries, DataTableColumn>
             focused={focused && !search.active}
             rootWidth={width}
             rootHeight={Math.max(4, height - 1)}

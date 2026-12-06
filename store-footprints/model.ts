@@ -5,6 +5,7 @@ import type {
 } from "../api/altdata";
 import type { DataTableColumn } from "gloomberb/components";
 import { MISSING_VALUE } from "gloomberb/utils";
+import { formatPlainNumber, formatSignedNumber, roundToDecimals, roundedSign } from "../signed";
 
 export const STORE_COUNTRY_OPTIONS = [
   { value: "", label: "All markets" },
@@ -56,19 +57,20 @@ export type StoreBranchSort = {
 };
 
 export function formatStoreCount(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING_VALUE;
-  return value.toLocaleString("en-US");
+  return formatPlainNumber(value, 0);
 }
 
 export function formatSignedDelta(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING_VALUE;
-  if (value > 0) return `+${value.toLocaleString("en-US")}`;
-  return value.toLocaleString("en-US");
+  return formatSignedNumber(value, 0);
+}
+
+export function signedDeltaSign(value: number | null | undefined): -1 | 0 | 1 {
+  return roundedSign(value, 0);
 }
 
 export function formatRating(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return MISSING_VALUE;
-  return value.toFixed(2);
+  return roundToDecimals(value, 2).toFixed(2);
 }
 
 export function sortStoreBoard(rows: readonly CloudAltStoreBoardRow[], sort: StoreBoardSort): CloudAltStoreBoardRow[] {

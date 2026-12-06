@@ -1,6 +1,7 @@
 import type { CloudAltKpiPendingStatus, CloudAltKpiPoint, CloudAltKpiSeries } from "../api/altdata";
 import type { DataTableColumn } from "gloomberb/components";
 import { MISSING_VALUE } from "gloomberb/utils";
+import { formatPlainNumber, formatSignedFixed, roundToDecimals, roundedSign } from "../signed";
 
 export const ALT_KPI_COUNTRY_OPTIONS = [
   { value: "", label: "All markets" },
@@ -62,18 +63,22 @@ export function formatKpiValue(value: number | null | undefined, unit?: string):
   if (value === null || value === undefined || !Number.isFinite(value)) return MISSING_VALUE;
   const u = (unit ?? "").toLowerCase();
   if (u === "percent" || u === "%" || u === "pct") {
-    return `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`;
+    return formatPctDelta(value);
   }
   const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (abs >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
-  return Number.isInteger(value) ? value.toLocaleString("en-US") : value.toFixed(2);
+  if (abs >= 1_000_000_000) return `${roundToDecimals(value / 1_000_000_000, 2).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${roundToDecimals(value / 1_000_000, 2).toFixed(2)}M`;
+  if (abs >= 10_000) return `${roundToDecimals(value / 1_000, 1).toFixed(1)}K`;
+  return Number.isInteger(value) ? formatPlainNumber(value, 0) : roundToDecimals(value, 2).toFixed(2);
 }
 
 export function formatPctDelta(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return MISSING_VALUE;
-  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`;
+  return `${formatSignedFixed(value, 1)}%`;
+}
+
+export function pctDeltaSign(value: number | null | undefined): -1 | 0 | 1 {
+  return roundedSign(value, 1);
 }
 
 export function sortAltKpis(rows: readonly KpiSeries[], sort: AltKpiSort): KpiSeries[] {

@@ -1,6 +1,7 @@
 import type { SocialMentionPost, SocialMentionsPayload } from "../api/social-mentions";
 import type { DataTableColumn } from "gloomberb/components";
 import { MISSING_VALUE, formatCompact } from "gloomberb/utils";
+import { formatPlainNumber, formatSignedFixed, roundToDecimals } from "../signed";
 
 /** What the pane says for a ticker that cannot be a cashtag. */
 export const NO_CASHTAG_STATE = {
@@ -23,10 +24,18 @@ export interface SocialDayRow {
 }
 
 export const socialCount = (value: number | null | undefined) =>
-  value == null ? MISSING_VALUE : Math.abs(value) >= 10_000 ? formatCompact(value) : Math.round(value).toLocaleString("en-US");
-export const socialRatio = (value: number | null) => value == null ? MISSING_VALUE : `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}x`;
-export const socialStance = (value: number | null) => value == null ? MISSING_VALUE : `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
-export const stanceWord = (value: number | null) => value == null ? undefined : value >= .15 ? "bullish" : value <= -.15 ? "bearish" : "mixed";
+  value == null || !Number.isFinite(value) ? MISSING_VALUE : Math.abs(value) >= 10_000 ? formatCompact(value) : formatPlainNumber(value, 0);
+export const socialRatio = (value: number | null) => {
+  if (value == null || !Number.isFinite(value)) return MISSING_VALUE;
+  const decimals = Math.abs(value) >= 10 ? 0 : 1;
+  return `${roundToDecimals(value, decimals).toFixed(decimals)}x`;
+};
+export const socialStance = (value: number | null) => formatSignedFixed(value, 2);
+export const stanceWord = (value: number | null) => {
+  if (value == null || !Number.isFinite(value)) return undefined;
+  const rounded = roundToDecimals(value, 2);
+  return rounded >= .15 ? "bullish" : rounded <= -.15 ? "bearish" : "mixed";
+};
 
 export function socialDayRows(data: SocialMentionsPayload): SocialDayRow[] {
   const stance = new Map(data.stance.map((row) => [row.day, row.score]));
@@ -80,7 +89,7 @@ export function socialSummary(data: SocialMentionsPayload, rows: SocialDayRow[])
   const weekFrom = new Date(Date.parse(`${data.asOf.slice(0, 10)}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
   const week = data.stance.filter((row) => row.day >= weekFrom);
   const weight = week.reduce((sum, row) => sum + row.posts, 0);
-  const stance = weight ? Math.round(week.reduce((sum, row) => sum + row.score * row.posts, 0) / weight * 100) / 100 : null;
+  const stance = weight ? roundToDecimals(week.reduce((sum, row) => sum + row.score * row.posts, 0) / weight, 2) : null;
   const wikiLast = data.wikipedia?.days.at(-1) ?? null;
   const wikiMedian = data.wikipedia?.baseline ?? null;
   const wiki = wikiLast ? { ...wikiLast, ratio: wikiMedian ? wikiLast.views / wikiMedian : null } : null;

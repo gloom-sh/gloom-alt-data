@@ -1,6 +1,7 @@
 import type { CloudJobsPostingDetail } from "../api/jobs";
 import { formatShortDate } from "gloomberb/utils";
-import { formatCompact, formatNumber } from "gloomberb/utils";
+import { formatCompact } from "gloomberb/utils";
+import { formatPlainNumber } from "../signed";
 import { humanLabel } from "gloomberb/components";
 
 /**
@@ -19,7 +20,7 @@ export function formatSalaryRange(
 ): string {
   if (min == null && max == null) return "";
   const symbol = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : currency ? `${currency} ` : "";
-  const fmt = (value: number) => (period === "hour" ? formatNumber(value, 0) : formatCompact(value));
+  const fmt = (value: number) => (period === "hour" ? formatPlainNumber(value, 0) : formatCompact(value));
   const range = min != null && max != null && min !== max
     ? `${symbol}${fmt(min)}–${fmt(max)}`
     : `${symbol}${fmt((min ?? max)!)}`;

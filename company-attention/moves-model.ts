@@ -6,6 +6,7 @@ import { MISSING_VALUE } from "gloomberb/utils";
 import { countOf, freePreviewNote, previewCantFilter } from "gloomberb/cloud";
 import { humanLabel } from "gloomberb/components";
 import { hiringAverage as average, hiringCount as count, hiringPace as pace, hiringSigned as signed, type AttentionRow } from "./model";
+import { roundedSign } from "../signed";
 
 /**
  * HIRE's Moves tab: each covered company's new roles in the latest complete
@@ -62,15 +63,18 @@ export const MOVES_SIGNED_COLUMNS = new Set(["z", "change"]);
 export function movesNumber(columnId: string, value: number): string {
   if (PACE_COLUMNS.has(columnId)) return pace(value);
   if (columnId === "z") return signed(value, 1);
-  if (columnId === "change") return signed(Math.round(value));
+  if (columnId === "change") return signed(value, 0);
   if (columnId === "mean") return average(value);
   return count(value);
 }
+/** The rounded sign of a moves column's value at its display precision. */
+export const movesSign = (columnId: string, value: number): -1 | 0 | 1 =>
+  roundedSign(value, columnId === "z" ? 1 : 0);
 
 /** The role family that moved most in the move's direction: "Operations +209". */
 function driverText(move: Pick<HiringMove, "drivers">): string | null {
   const driver = move.drivers[0];
-  return driver ? `${driver.label} ${signed(Math.round(driver.newRoles - driver.baselineMean))}` : null;
+  return driver ? `${driver.label} ${signed(driver.newRoles - driver.baselineMean, 0)}` : null;
 }
 
 const peerGroup = (move: HiringMove) => move.peers.group === "universe" ? `All covered companies (${count(move.peers.companies)})`

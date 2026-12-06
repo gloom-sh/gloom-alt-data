@@ -5,6 +5,7 @@ import { MISSING_VALUE } from "gloomberb/utils";
 import { countOf, freePreviewNote, previewCantFilter } from "gloomberb/cloud";
 import { humanLabel } from "gloomberb/components";
 import { attentionColumn as column, hiringAverage as average, hiringCount as count, hiringDayLabel as dayLabel, hiringPace as pace, hiringSigned as signed, type AttentionRow } from "./model";
+import { formatPlainNumber, roundedSign } from "../signed";
 
 /**
  * HIRE's Expansion and Anomalies tabs (docs/hiring-app-attention.md):
@@ -50,7 +51,7 @@ const holdText = (hold: HiringSignalHold) => HOLD_LABELS[hold] ?? humanLabel(hol
 const skipText = (skips: readonly HiringSignalSkip[]) => skips.map((skip) => SKIP_LABELS[skip] ?? humanLabel(skip)).join(", ");
 const isFirst = (signal: Pick<HiringWeekSignal, "kind">) => signal.kind === "new_country" || signal.kind === "new_city" || signal.kind === "new_role_type";
 
-const percent = (value: number | null) => value == null ? MISSING_VALUE : `${Math.round(value * 100)}%`;
+const percent = (value: number | null) => value == null || !Number.isFinite(value) ? MISSING_VALUE : `${formatPlainNumber(value * 100, 0)}%`;
 
 const PACE_COLUMNS = new Set(["pace", "companyPace"]);
 export const SIGNALS_SIGNED_COLUMNS = new Set(["z"]);
@@ -61,6 +62,9 @@ export function signalsNumber(columnId: string, value: number): string {
   if (columnId === "mean") return average(value);
   return count(value);
 }
+/** The rounded sign of a signals column's value at its display precision. */
+export const signalsSign = (columnId: string, value: number): -1 | 0 | 1 =>
+  roundedSign(value, columnId === "z" ? 1 : 0);
 
 /** How far back "never" goes for this company: "17 Sep 2026, none of 703 earlier postings (98% placed)". */
 function neverText(signal: HiringWeekSignal): string {

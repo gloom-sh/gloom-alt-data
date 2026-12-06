@@ -3,7 +3,8 @@ import { scalarPoint, staticSeries } from "gloomberb/components";
 import type { HiringBoard, HiringPayload, HiringSummary } from "../api/hiring";
 import type { AppAttentionPayload, AppCompany } from "../api/app-attention";
 import { humanLabel } from "gloomberb/components";
-import { MISSING_VALUE, formatNumber } from "gloomberb/utils";
+import { MISSING_VALUE } from "gloomberb/utils";
+import { formatPlainNumber, formatSignedNumber, roundedSign, signedTone } from "../signed";
 import { countOf, freePreviewNote } from "gloomberb/cloud";
 import { countryName, postingPlace, postingTitle } from "./job-posting";
 import { formatDay } from "gloomberb/utils";
@@ -87,13 +88,16 @@ export function attentionSectionTitle(kind: AttentionKind, tab: AttentionTab, sy
 
 const HIRING_MIX_TITLES: Record<string, string> = { functions: "Role family", seniority: "Seniority", countries: "Countries", locations: "Locations", signals: "Signals" };
 
-export const count = (value: number | null | undefined) => value == null ? MISSING_VALUE : value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+export const count = (value: number | null | undefined) => formatPlainNumber(value, 0);
 /** Decimals per column: percentages and scores to one place, ratings and z-scores to two, counts and remote shares whole. */
 const DECIMALS: Record<string, number> = { score: 1, remote: 0, share: 1, confidence: 0, velocity: 2, rating: 2, drift: 2, z: 2, change: 1 };
 export const SIGNED_COLUMNS = new Set(["net", "change", "velocity", "drift", "growth"]);
+export const attentionDecimals = (columnId: string) => DECIMALS[columnId] ?? 0;
 /** A column's number as the pane and the text report print it. */
 export const attentionNumber = (columnId: string, value: number) =>
-  `${SIGNED_COLUMNS.has(columnId) && value > 0 ? "+" : ""}${formatNumber(value, DECIMALS[columnId] ?? 0)}`;
+  SIGNED_COLUMNS.has(columnId) ? formatSignedNumber(value, attentionDecimals(columnId)) : formatPlainNumber(value, attentionDecimals(columnId));
+/** The rounded sign of a column's value at its display precision, so values rounding to zero stay neutral. */
+export const attentionSign = (columnId: string, value: number) => roundedSign(value, attentionDecimals(columnId));
 /**
  * A remote share with the roles it is measured on. Most postings never state a
  * work mode, so the share counts only those that do: 100% of 5 is not 100% of
@@ -101,9 +105,9 @@ export const attentionNumber = (columnId: string, value: number) =>
  */
 export function remoteText(percentRemote: number | null | undefined, known: number | null | undefined): string | null {
   if (percentRemote == null) return null;
-  return `${formatNumber(percentRemote, 0)}% of ${known == null ? "" : `${formatNumber(known, 0)} `}known`;
+  return `${formatPlainNumber(percentRemote, 0)}% of ${known == null ? "" : `${formatPlainNumber(known, 0)} `}known`;
 }
-const signed = (value: number | null | undefined, decimals = 0) => value == null ? MISSING_VALUE : `${value > 0 ? "+" : ""}${value.toLocaleString("en-US", { maximumFractionDigits: decimals })}`;
+const signed = (value: number | null | undefined, decimals = 0) => formatSignedNumber(value, decimals);
 /** A date in words ("Oct 22, 2026"), for a capture's ISO timestamp. */
 const day = (value: string | null | undefined) => value ? formatShortDate(value.slice(0, 10), { utc: true, fallback: "" }) || null : null;
 /** The facts that have a value, in order. */
@@ -115,10 +119,10 @@ export const OBSERVED_LABELS: ReadonlySet<string> = new Set(["Observed", "As of"
 export const attentionColumn = (id: string, label: string, width: number, numeric = false, flex = false): DataTableColumn => ({
   id, label, width, align: numeric ? "right" : "left", ...(flex ? { flexGrow: 1 } : {}),
 });
-export const hiringCount = (value: number | null | undefined) => value == null ? MISSING_VALUE : formatNumber(value, 0);
-export const hiringPace = (value: number | null | undefined) => value == null ? MISSING_VALUE : `${formatNumber(value, Math.abs(value) >= 10 ? 0 : 1)}x`;
-export const hiringAverage = (value: number) => formatNumber(value, value < 10 ? 1 : 0);
-export const hiringSigned = (value: number, decimals = 0) => `${value > 0 ? "+" : ""}${formatNumber(value, decimals)}`;
+export const hiringCount = (value: number | null | undefined) => formatPlainNumber(value, 0);
+export const hiringPace = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? MISSING_VALUE : `${formatPlainNumber(value, Math.abs(value) >= 10 ? 0 : 1)}x`;
+export const hiringAverage = (value: number) => formatPlainNumber(value, value < 10 ? 1 : 0);
+export const hiringSigned = (value: number, decimals = 0) => formatSignedNumber(value, decimals);
 export function hiringDayLabel(value: string | null | undefined, year = false): string {
   return /^\d{4}-\d{2}-\d{2}/.test(value ?? "") ? formatDay(value, year ? "full" : "no-year") : MISSING_VALUE;
 }
@@ -197,10 +201,10 @@ export function hiringModel(data: HiringBoard | HiringPayload, mix = "functions"
     // A figure the first capture cannot give yet (a weekly change, a z-score) is left out, not shown as a dash.
     figures: latest ? [
       { label: "Open roles", value: count(latest.openCount), detail: captureDay ? `Captured ${captureDay}` : undefined, detailVariants: captureDay ? [captureDay] : undefined },
-      ...(latest.netChange != null ? [{ label: "Capture change", value: signed(latest.netChange), detail: `vs ${priorCapture} roles`, tone: latest.netChange === 0 ? "muted" as const : latest.netChange > 0 ? "positive" as const : "negative" as const }] : []),
-      ...(latest.remoteShare != null ? [{ label: "Remote", value: `${formatNumber(latest.remoteShare * 100, 0)}%`,
+      ...(latest.netChange != null ? [{ label: "Capture change", value: signed(latest.netChange), detail: `vs ${priorCapture} roles`, tone: signedTone(latest.netChange, 0) }] : []),
+      ...(latest.remoteShare != null ? [{ label: "Remote", value: `${formatPlainNumber(latest.remoteShare * 100, 0)}%`,
         detail: latest.remoteKnown == null ? "of known work modes" : `of ${count(latest.remoteKnown)} known` }] : []),
-      ...(detail?.zScore != null ? [{ label: "Z-score", value: detail.zScore.toFixed(2), detail: detail.signal ? `hiring ${detail.signal}` : undefined,
+      ...(detail?.zScore != null ? [{ label: "Z-score", value: formatPlainNumber(detail.zScore, 2), detail: detail.signal ? `hiring ${detail.signal}` : undefined,
         tone: detail.signal === "surge" ? "positive" as const : detail.signal === "freeze" ? "negative" as const : undefined }] : []),
     ] : [],
     sections: {
@@ -261,7 +265,7 @@ function appsUnmappedReason(data: AppAttentionPayload, filtered: boolean): strin
 /** `filtered`: a country or chart narrows the rows, so an empty table is about the filter, not the company. */
 export function appsModel(data: AppAttentionPayload, mix = "countries", filtered = false): AttentionModel {
   const unmapped = appsUnmappedReason(data, filtered);
-  const evidence = data.evidence.map((row): AttentionRow => ({ id: `${row.revisionId}:${row.appId}`, url: row.sourceUrl, values: { name: row.name, country: row.country, chart: row.chart, rank: row.rank, observed: row.observedAt.slice(0, 10), confidence: row.confidence * 100 }, details: facts([["Chart", `${countryName(row.country) ?? row.country} · ${humanLabel(row.chart)}`], ["Rank", row.rank == null ? null : count(row.rank)], ["Rating", row.rating == null ? null : `${row.rating.toFixed(2)} / 5`], ["Ratings", row.ratingCount == null ? null : count(row.ratingCount)], ["Written reviews", row.reviewCount == null ? null : count(row.reviewCount)], ["Seen", day(row.observedAt)], ["Updated in store", day(row.sourceUpdatedAt)]]),
+  const evidence = data.evidence.map((row): AttentionRow => ({ id: `${row.revisionId}:${row.appId}`, url: row.sourceUrl, values: { name: row.name, country: row.country, chart: row.chart, rank: row.rank, observed: row.observedAt.slice(0, 10), confidence: row.confidence * 100 }, details: facts([["Chart", `${countryName(row.country) ?? row.country} · ${humanLabel(row.chart)}`], ["Rank", row.rank == null ? null : count(row.rank)], ["Rating", row.rating == null ? null : `${formatPlainNumber(row.rating, 2)} / 5`], ["Ratings", row.ratingCount == null ? null : count(row.ratingCount)], ["Written reviews", row.reviewCount == null ? null : count(row.reviewCount)], ["Seen", day(row.observedAt)], ["Updated in store", day(row.sourceUpdatedAt)]]),
     links: [...(row.mappingSourceUrl ? [{ label: "Ownership", url: row.mappingSourceUrl }] : []), ...(row.ratingSourceUrl ? [{ label: "Ratings", url: row.ratingSourceUrl }] : [])] }));
   return {
     asOf: data.summary.lastObservedAt,
@@ -272,7 +276,7 @@ export function appsModel(data: AppAttentionPayload, mix = "countries", filtered
     ...(unmapped ? { unmapped } : {}),
     // Seven-day figures appear once a week of captures can give them.
     figures: [
-      { label: "Attention score", value: data.summary.attentionScore?.toFixed(1) ?? MISSING_VALUE, detail: "/ 100" },
+      { label: "Attention score", value: formatPlainNumber(data.summary.attentionScore, 1), detail: "/ 100" },
       ...(data.summary.rankVelocity7d != null ? [{ label: "Rank velocity", value: signed(data.summary.rankVelocity7d, 2), detail: "places / day" }]
         : [{ label: "Apps", value: count(data.summary.appCount), detail: `${count(data.summary.countryCount)} countries` }]),
       ...(data.summary.ratingChange7d != null ? [{ label: "Rating drift", value: signed(data.summary.ratingChange7d, 2), detail: "7D / 5" }] : []),

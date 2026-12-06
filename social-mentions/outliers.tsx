@@ -29,6 +29,7 @@ import {
   outlierCountedAt,
   outlierDay,
   outlierPrice,
+  outlierPriceSign,
   SOCIAL_OUTLIER_CAP_OPTIONS,
   socialOutlierMinOptions,
   SOCIAL_OUTLIER_WINDOW_OPTIONS,
@@ -181,7 +182,7 @@ export function SocialOutliersView({ width, height, focused, renderTicker }: {
         const word = stanceWord(row.stance);
         return { text: socialStance(row.stance), value: row.stance, color: word === "bullish" ? colors.positive : word === "bearish" ? colors.negative : colors.text };
       }
-      case "price": return row.price ? { text: outlierPrice(row), value: row.price.changePct, color: signedColor(row.price.changePct, colors) } : missingCell(colors);
+      case "price": return row.price ? { text: outlierPrice(row), value: row.price.changePct, color: signedColor(outlierPriceSign(row), colors) } : missingCell(colors);
     }
   }, [colors]);
 

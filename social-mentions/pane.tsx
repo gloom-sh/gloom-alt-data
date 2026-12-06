@@ -24,7 +24,10 @@ const PANELS = [{ id: "main" }];
 const WITH_WIKI_PANELS = [{ id: "main", height: 2 }, { id: "wiki", height: 1 }];
 const PENDING_RETRY_MS = 5_000;
 const clearDenied = (error: unknown) => error instanceof Error && isCloudSessionRequired(error.message);
-const stanceColor = (value: number | null) => value == null ? colors.textMuted : value >= .15 ? colors.positive : value <= -.15 ? colors.negative : colors.text;
+const stanceColor = (value: number | null) => {
+  const word = stanceWord(value);
+  return word == null ? colors.textMuted : word === "bullish" ? colors.positive : word === "bearish" ? colors.negative : colors.text;
+};
 const RANGES: SocialMentionsRange[] = ["1y", "5y", "max"];
 
 function renderCell(row: SocialDayRow, column: SocialColumn, _index: number, state: { selected: boolean }): DataTableCell {

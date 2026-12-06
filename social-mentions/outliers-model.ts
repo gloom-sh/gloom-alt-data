@@ -10,6 +10,7 @@ import { MARKET_CAP_BAND_OPTIONS } from "gloomberb/utils";
 import { NO_VALUE } from "gloomberb/components";
 import { DEFAULT_SOCIAL_OUTLIERS_QUERY, type SocialOutliersQuery } from "./outliers-client";
 import { socialCount, socialRatio, socialStance } from "./model";
+import { roundedSign } from "../signed";
 
 /** BUZZ alone: its title, and the one it goes back to from a ticker. */
 export const SOCIAL_OUTLIERS_TITLE = "Social Outliers";
@@ -73,6 +74,7 @@ export const outlierCountedAt = (row: Pick<SocialOutlierRow, "countedAt">) => {
   return Number.isNaN(time.getTime()) ? NO_VALUE : `${time.toISOString().slice(11, 16)} UTC`;
 };
 export const outlierPrice = (row: Pick<SocialOutlierRow, "price">) => row.price ? formatPercentRaw(row.price.changePct) : NO_VALUE;
+export const outlierPriceSign = (row: Pick<SocialOutlierRow, "price">): -1 | 0 | 1 => roundedSign(row.price?.changePct, 2);
 
 /** Below this the company names read as stubs: the column goes instead. */
 const COMPANY_MIN = 12;

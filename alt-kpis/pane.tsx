@@ -35,6 +35,7 @@ import {
   kpiPendingChart,
   kpiToday,
   observedKpiSeries,
+  pctDeltaSign,
   recentKpiPoints,
   sortAltKpis,
   type AltKpiSort,
@@ -55,7 +56,9 @@ function renderSeriesCell(row: KpiSeries, column: DataTableColumn, _index: numbe
       : (row.latestDate ?? "-");
   if (state.selected) return { text, color: colors.selectedText };
   if (column.id === "yoyPct") {
-    return { text, color: row.yoyPct == null ? colors.textMuted : row.yoyPct > 0 ? colors.positive : row.yoyPct < 0 ? colors.negative : colors.text };
+    if (row.yoyPct == null || !Number.isFinite(row.yoyPct)) return { text, color: colors.textMuted };
+    const sign = pctDeltaSign(row.yoyPct);
+    return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.text };
   }
   return { text, color: column.id === "geography" || column.id === "frequency" || column.id === "latestDate" ? colors.textMuted : colors.text };
 }
@@ -74,7 +77,9 @@ function renderPointCell(unit: string) {
     // A period that is not an observation yet reads as context, without the colour of a measured change.
     if (row.status) return { text, color: colors.textMuted };
     if (column.id === "yoyPct") {
-      return { text, color: row.yoyPct == null ? colors.textMuted : row.yoyPct > 0 ? colors.positive : row.yoyPct < 0 ? colors.negative : colors.text };
+      if (row.yoyPct == null || !Number.isFinite(row.yoyPct)) return { text, color: colors.textMuted };
+      const sign = pctDeltaSign(row.yoyPct);
+      return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.text };
     }
     return { text, color: column.id === "momPct" ? colors.textMuted : colors.text };
   };

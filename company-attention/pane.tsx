@@ -25,7 +25,8 @@ import { isCloudSessionRequired, useResearchCloudSession } from "gloomberb/cloud
 import { humanLabel, listingCell, missingCell, shareCell, signedColor, toneColor, withoutQuietColumns, type StateTone } from "gloomberb/components";
 import { AppRankView } from "./app-rank";
 import { cachedAttention, fetchAttention, fetchPostingDetail, loadAttention, validateAttention, type AttentionPayload } from "./client";
-import { appsModel, attentionNumber, attentionPaneTabs, attentionRowTicker, attentionSeries, count, hiringModel, OBSERVED_LABELS, remoteText, SIGNED_COLUMNS, sortAttentionRows, type AttentionKind, type AttentionPaneTab, type AttentionRow, type AttentionTab } from "./model";
+import { appsModel, attentionNumber, attentionPaneTabs, attentionRowTicker, attentionSeries, attentionSign, count, hiringModel, OBSERVED_LABELS, remoteText, SIGNED_COLUMNS, sortAttentionRows, type AttentionKind, type AttentionPaneTab, type AttentionRow, type AttentionTab } from "./model";
+import { formatPlainNumber } from "../signed";
 import { HiringMovesView } from "./moves";
 import { HiringSignalsView } from "./signals";
 import { HiringBuildingView } from "./building";
@@ -227,7 +228,7 @@ function AttentionView({ kind, symbol, width, height, focused, initialTab }: Siz
             : !model || !section ? { empty: true, emptyTitle: "Observations are not available yet." } : undefined}
           rootBefore={<ChartTableHeader width={width} height={bodyHeight} tableRows={rows.length} tableColumns={columns} query={query} figures={model?.figures}
             // A company with no apps mapped has nothing to chart: the table says why, once.
-            chart={model && tab === "chart" && !model.unmapped ? { series, ...chartSelection, formatValue: (value) => kind === "hiring" ? count(value) : value.toFixed(1), empty: series.length ? undefined : (model.preview ? "Full history requires Pro."
+            chart={model && tab === "chart" && !model.unmapped ? { series, ...chartSelection, formatValue: (value) => kind === "hiring" ? count(value) : formatPlainNumber(value, 1), empty: series.length ? undefined : (model.preview ? "Full history requires Pro."
               : model.chart.since ? `Collecting history since ${model.chart.since.slice(0, 10)}` : "Collecting history"), remoteKind: `${kind}-history` } : null} />}
           selection={{ kind: "id", selectedId: selected?.id ?? null, getId: rowId, onChange: setSelected }} getItemKey={rowId}
           sortColumnId={sort.column} sortDirection={sort.direction} onHeaderClick={(column) => setSort((old) => ({ column, direction: old.column === column && old.direction === "desc" ? "asc" : "desc" }))}
@@ -259,7 +260,7 @@ function AttentionView({ kind, symbol, width, height, focused, initialTab }: Siz
               return withCountryFlag({ text, value, color: colors.text }, String(value), desktop);
             }
             if ((column.id === "date" || column.id === "week") && typeof value === "string") return { ...dayCell(value), color: colors.textDim };
-            return { text, value, color: numeric && SIGNED_COLUMNS.has(column.id) ? signedColor(value, colors)
+            return { text, value, color: numeric && SIGNED_COLUMNS.has(column.id) ? signedColor(attentionSign(column.id, value), colors)
               : column.id === "name" || column.id === "title" ? colors.textBright : column.id === "date" || column.id === "observed" || column.id === "confidence" ? colors.textDim : colors.text };
           }} selectedTextOverridesCellColor showHorizontalScrollbar resetScrollKey={`${kind}:${symbol}:${tab}:${mix}:${country}:${chart}`}
           emptyStateTitle={model?.unmapped ?? section?.empty ?? ""} bodyAfter={lockedTableOverlay(lockedRows, desktop, "Upgrade for all observations", upgrade, "attention-upgrade")} />}

@@ -107,7 +107,12 @@ export function remoteText(percentRemote: number | null | undefined, known: numb
   if (percentRemote == null) return null;
   return `${formatPlainNumber(percentRemote, 0)}% of ${known == null ? "" : `${formatPlainNumber(known, 0)} `}known`;
 }
-const signed = (value: number | null | undefined, decimals = 0) => formatSignedNumber(value, decimals);
+const signed = (value: number | null | undefined, decimals = 0) => {
+  if (value == null || !Number.isFinite(value)) return MISSING_VALUE;
+  const body = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: decimals });
+  if (!/[1-9]/.test(body)) return body;
+  return `${value > 0 ? "+" : "-"}${body}`;
+};
 /** A date in words ("Oct 22, 2026"), for a capture's ISO timestamp. */
 const day = (value: string | null | undefined) => value ? formatShortDate(value.slice(0, 10), { utc: true, fallback: "" }) || null : null;
 /** The facts that have a value, in order. */

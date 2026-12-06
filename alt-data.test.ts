@@ -263,15 +263,21 @@ test("APPS and HIRE formatters and header figures round first before picking sig
   });
   expect(appsModel(appPayload({})).figures).toMatchObject([
     { label: "Attention score", value: "50.0" },
-    { label: "Rank velocity", value: "0.00" },
-    { label: "Rating drift", value: "0.00" },
+    { label: "Rank velocity", value: "0" },
+    { label: "Rating drift", value: "0" },
     { label: "Ratings added", value: "0" },
   ]);
   expect(appsModel(appPayload({ rankVelocity7d: 0.004, ratingChange7d: -0.005, ratingCountGrowth7d: -0.004 })).figures).toMatchObject([
     { label: "Attention score", value: "50.0" },
-    { label: "Rank velocity", value: "0.00" },
+    { label: "Rank velocity", value: "0" },
     { label: "Rating drift", value: "-0.01" },
     { label: "Ratings added", value: "0" },
+  ]);
+  expect(appsModel(appPayload({ rankVelocity7d: 1.2, ratingChange7d: -0.015, ratingCountGrowth7d: 12 })).figures).toMatchObject([
+    { label: "Attention score", value: "50.0" },
+    { label: "Rank velocity", value: "+1.2" },
+    { label: "Rating drift", value: "-0.02" },
+    { label: "Ratings added", value: "+12" },
   ]);
 
   // HIRE header figures: Capture change rounds before picking sign and tone; Z-score avoids -0.00

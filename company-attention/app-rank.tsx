@@ -10,6 +10,7 @@ import { Box, useRendererHost, type ScrollBoxRenderable } from "gloomberb/ui";
 import { proUpgradeHints, useCloudUpgradeAction } from "gloomberb/cloud";
 import { fetchAppRank, loadAppRank } from "./client";
 import { attentionSeries, count, type AppFocus } from "./model";
+import { formatPlainFixed } from "../signed";
 import { useRemoteUiNode } from "gloomberb/react";
 import { formatFeedTime, formatShortDate } from "gloomberb/utils";
 import { timestampFooterSegment } from "gloomberb/components";
@@ -65,7 +66,7 @@ export function AppRankView({ focus, accessKey, width, height, focused }: { focu
         onActivate={(point) => void host.openExternal(point.sourceUrl)}
         rootBefore={<ChartTableHeader width={width} height={height - tabRows} tableRows={points.length} tableColumns={tableColumns}
           query={<QueryBar width={width} meta={`${focus.country} · ${focus.chart}`} filters={[{ id: "days", label: "Window", value: days, options: ["30", "90", "365", "730"].map((value) => ({ value, label: `${value}D` })), onChange: setDays }]} />}
-          figures={points[0] ? [{ label: "Rank", value: count(points[0].rank) }, { label: "Rating", value: points[0].rating?.toFixed(2) ?? MISSING_VALUE, detail: "/ 5" }, { label: "Ratings", value: count(points[0].ratingCount) }] : []}
+          figures={points[0] ? [{ label: "Rank", value: count(points[0].rank) }, { label: "Rating", value: formatPlainFixed(points[0].rating, 2), detail: "/ 5" }, { label: "Ratings", value: count(points[0].ratingCount) }] : []}
           chart={data && tab === "chart" ? { series, ...selection, formatValue: (value) => `#${count(value)}`, empty: series.length ? undefined : focus.chart === "unranked" ? "Rank unavailable for this source" : "Collecting rank history", remoteKind: "app-rank-history" } : null} />}
         renderCell={(point, column) => {
           const value = point[column.id as keyof Point];
@@ -74,7 +75,7 @@ export function AppRankView({ focus, accessKey, width, height, focused }: { focu
           if (column.id === "observedAt") return { text: formatFeedTime(String(value), Date.now(), MISSING_VALUE, { utc: true }), value: String(value), color: colors.textDim };
           if (column.id === "sourceUpdatedAt") return { text: formatShortDate(String(value), { utc: true, fallback: MISSING_VALUE }), value: String(value), color: colors.textDim };
           if (column.id === "present") return { text: value ? "Yes" : "No", value: String(value), color: value ? colors.text : colors.textMuted };
-          return { text: column.id === "rating" ? Number(value).toFixed(2) : typeof value === "number" ? count(value) : String(value), value: typeof value === "boolean" ? String(value) : value,
+          return { text: column.id === "rating" ? formatPlainFixed(Number(value), 2) : typeof value === "number" ? count(value) : String(value), value: typeof value === "boolean" ? String(value) : value,
             color: column.id === "rank" ? colors.textBright : colors.text };
         }}
         emptyStateTitle="No observations for this app and chart yet." selectedTextOverridesCellColor showHorizontalScrollbar />

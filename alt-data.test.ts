@@ -1,7 +1,19 @@
 import { expect, test } from "bun:test";
+import { signedColor } from "gloomberb/components";
+import type { ThemeColors } from "gloomberb/theme";
 import altDataPlugin from "./index";
 import type { CloudAltKpiPoint, CloudAltKpiSeries } from "./api/altdata";
-import { kpiChartPoints, kpiPendingChart, kpiPointStatus, observedKpiSeries, sortAltKpis } from "./alt-kpis/model";
+import type { AppAttentionPayload } from "./api/app-attention";
+import type { HiringMove, HiringMovesBoard, HiringPayload } from "./api/hiring";
+import { formatKpiValue, formatPctDelta, kpiChartPoints, kpiPendingChart, kpiPointStatus, observedKpiSeries, pctDeltaSign, sortAltKpis } from "./alt-kpis/model";
+import { buildingNumber, buildingSign } from "./company-attention/building-model";
+import { appsModel, attentionNumber, attentionSign, count, hiringAverage, hiringCount, hiringModel, hiringPace, hiringSigned, remoteText } from "./company-attention/model";
+import { movesBoardModel, movesNumber, movesSign } from "./company-attention/moves-model";
+import { signalsNumber, signalsSign } from "./company-attention/signals-model";
+import { fixedSign, formatPlainFixed, formatPlainNumber, formatSignedFixed, formatSignedNumber, roundedSign, signedTone } from "./signed";
+import { socialCount, socialRatio, socialStance, stanceWord } from "./social-mentions/model";
+import { outlierPrice, outlierPriceSign } from "./social-mentions/outliers-model";
+import { formatRating, formatSignedDelta, formatStoreCount, signedDeltaSign } from "./store-footprints/model";
 
 test("exports all 5 alt-data panes", () => {
   expect(altDataPlugin.id).toBe("alt-data-feeds");
@@ -148,4 +160,258 @@ test("a complete period reported with no number keeps its date and shows no valu
   // Once November has its number, its changes and the trend measured to it are shown.
   expect(observedKpiSeries({ ...valueless, latestValue: 10, yoyPct: 25, momPct: 11.11, points: [...valueless.points, point("2026-11-30", 10, 25, 11.11), point("2026-12-31", 2, -80, -77.78)] }, TODAY))
     .toMatchObject({ latestDate: "2026-11-30", latestValue: 10, yoyPct: 25, momPct: 11.11, trend: "accelerating" });
+});
+
+const MOCK_COLORS = {
+  positive: "green",
+  negative: "red",
+  textMuted: "neutral",
+} as ThemeColors;
+
+test("shared signed formatting helpers preserve formatter rounding and derive sign/tone from formatted digits", () => {
+  expect([formatSignedNumber(-0.004, 2), roundedSign(-0.004, 2), signedTone(-0.004, 2)]).toEqual(["0.00", 0, "muted"]);
+  expect([formatSignedNumber(-0.005, 2), roundedSign(-0.005, 2), signedTone(-0.005, 2)]).toEqual(["-0.01", -1, "negative"]);
+  expect([formatSignedNumber(0.004, 2), roundedSign(0.004, 2), signedTone(0.004, 2)]).toEqual(["0.00", 0, "muted"]);
+  expect([formatSignedNumber(0.005, 2), roundedSign(0.005, 2), signedTone(0.005, 2)]).toEqual(["+0.01", 1, "positive"]);
+  // Midpoints keep Intl.NumberFormat half-expand rounding rather than pre-rounding with toFixed.
+  expect([formatSignedNumber(0.015, 2), roundedSign(0.015, 2), signedTone(0.015, 2)]).toEqual(["+0.02", 1, "positive"]);
+  expect([formatSignedNumber(-0.015, 2), roundedSign(-0.015, 2), signedTone(-0.015, 2)]).toEqual(["-0.02", -1, "negative"]);
+  expect([formatSignedNumber(1.15, 1), roundedSign(1.15, 1), signedTone(1.15, 1)]).toEqual(["+1.2", 1, "positive"]);
+  expect([formatSignedNumber(-1.15, 1), roundedSign(-1.15, 1), signedTone(-1.15, 1)]).toEqual(["-1.2", -1, "negative"]);
+  expect([formatSignedNumber(0, 0), roundedSign(0, 0), signedTone(0, 0)]).toEqual(["0", 0, "muted"]);
+  expect([formatSignedNumber(-0, 0), roundedSign(-0, 0), signedTone(-0, 0)]).toEqual(["0", 0, "muted"]);
+  expect([formatSignedNumber(-0.004, 0), roundedSign(-0.004, 0), signedTone(-0.004, 0)]).toEqual(["0", 0, "muted"]);
+  expect([formatSignedNumber(-0.4, 0), roundedSign(-0.4, 0), signedTone(-0.4, 0)]).toEqual(["0", 0, "muted"]);
+  expect([formatSignedNumber(-0.5, 0), roundedSign(-0.5, 0), signedTone(-0.5, 0)]).toEqual(["-1", -1, "negative"]);
+  expect([formatSignedNumber(0.4, 0), roundedSign(0.4, 0), signedTone(0.4, 0)]).toEqual(["0", 0, "muted"]);
+  expect(formatSignedNumber(1234.567, 2)).toBe("+1,234.57");
+
+  expect([formatSignedFixed(-0.004, 2), fixedSign(-0.004, 2)]).toEqual(["0.00", 0]);
+  expect([formatSignedFixed(-0.005, 2), fixedSign(-0.005, 2)]).toEqual(["-0.01", -1]);
+  expect([formatSignedFixed(0.004, 2), fixedSign(0.004, 2)]).toEqual(["0.00", 0]);
+  expect([formatSignedFixed(0, 0), fixedSign(0, 0)]).toEqual(["0", 0]);
+  expect(formatPlainFixed(-0.004, 2)).toBe("0.00");
+  expect(formatPlainFixed(-0.005, 2)).toBe("-0.01");
+
+  expect(formatPlainNumber(-0.004, 2)).toBe("0.00");
+  expect(formatPlainNumber(-0.005, 2)).toBe("-0.01");
+  expect(formatPlainNumber(0.004, 2)).toBe("0.00");
+  expect(formatPlainNumber(0.015, 2)).toBe("0.02");
+  expect(formatPlainNumber(-0.015, 2)).toBe("-0.02");
+  expect(formatPlainNumber(1.15, 1)).toBe("1.2");
+  expect(formatPlainNumber(0, 0)).toBe("0");
+  expect(formatPlainNumber(-0.004, 0)).toBe("0");
+});
+
+test("APPS and HIRE formatters and header figures round first before picking sign and colour", () => {
+  // Two-decimal signed columns (drift, velocity)
+  for (const col of ["drift", "velocity"]) {
+    expect([attentionNumber(col, -0.004), signedColor(attentionSign(col, -0.004), MOCK_COLORS)]).toEqual(["0.00", "neutral"]);
+    expect([attentionNumber(col, -0.005), signedColor(attentionSign(col, -0.005), MOCK_COLORS)]).toEqual(["-0.01", "red"]);
+    expect([attentionNumber(col, 0.004), signedColor(attentionSign(col, 0.004), MOCK_COLORS)]).toEqual(["0.00", "neutral"]);
+    expect([attentionNumber(col, 0.005), signedColor(attentionSign(col, 0.005), MOCK_COLORS)]).toEqual(["+0.01", "green"]);
+    expect([attentionNumber(col, 0.015), signedColor(attentionSign(col, 0.015), MOCK_COLORS)]).toEqual(["+0.02", "green"]);
+    expect([attentionNumber(col, -0.015), signedColor(attentionSign(col, -0.015), MOCK_COLORS)]).toEqual(["-0.02", "red"]);
+  }
+  // One-decimal signed column (change)
+  expect([attentionNumber("change", -0.04), signedColor(attentionSign("change", -0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([attentionNumber("change", -0.05), signedColor(attentionSign("change", -0.05), MOCK_COLORS)]).toEqual(["-0.1", "red"]);
+  expect([attentionNumber("change", 0.04), signedColor(attentionSign("change", 0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  // Zero-decimal signed columns (net, growth)
+  for (const col of ["net", "growth"]) {
+    expect([attentionNumber(col, -0.004), signedColor(attentionSign(col, -0.004), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+    expect([attentionNumber(col, -0.4), signedColor(attentionSign(col, -0.4), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+    expect([attentionNumber(col, -0.5), signedColor(attentionSign(col, -0.5), MOCK_COLORS)]).toEqual(["-1", "red"]);
+    expect([attentionNumber(col, 0.4), signedColor(attentionSign(col, 0.4), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+    expect([attentionNumber(col, 0), signedColor(attentionSign(col, 0), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+  }
+  // Unsigned columns and helpers never emit -0 / -0.00 and keep Intl half-expand midpoints
+  expect(attentionNumber("z", -0.004)).toBe("0.00");
+  expect(attentionNumber("z", -0.005)).toBe("-0.01");
+  expect(count(-0.004)).toBe("0");
+  expect(count(0)).toBe("0");
+  expect(remoteText(-0.4, 5)).toBe("0% of 5 known");
+  expect(hiringCount(-0.4)).toBe("0");
+  expect(hiringPace(-0.04)).toBe("0.0x");
+  expect(hiringPace(1.15)).toBe("1.2x");
+  expect(hiringAverage(-0.04)).toBe("0.0");
+  expect(hiringSigned(-0.004, 2)).toBe("0.00");
+  expect(hiringSigned(-0.005, 2)).toBe("-0.01");
+  expect(hiringSigned(0.004, 2)).toBe("0.00");
+  expect(hiringSigned(0.015, 2)).toBe("+0.02");
+  expect(hiringSigned(-0.015, 2)).toBe("-0.02");
+  expect(hiringSigned(0, 0)).toBe("0");
+
+  // APPS header figures: Rating drift / Rank velocity / Ratings added
+  const appPayload = (overrides: Partial<AppAttentionPayload["summary"]>): AppAttentionPayload => ({
+    generatedAt: "2026-12-05T00:00:00Z",
+    access: "pro",
+    status: "ready",
+    symbol: null,
+    summary: {
+      appCount: 5, companyCount: 1, countryCount: 1, observationCount: 5, mappedObservationCount: 5,
+      attentionScore: 50, rankVelocity7d: -0.004, ratingChange7d: -0.004, ratingCountGrowth7d: 0,
+      comparableSeries7d: 5, firstObservedAt: "2026-11-01", lastObservedAt: "2026-12-05",
+      ...overrides,
+    },
+    apps: [], companies: [], peers: [], history: [], countries: [], spreads: [], evidence: [],
+    coverage: {
+      configuredCountries: ["US"], observedCountries: ["US"], availableCharts: ["free"], categories: [],
+      sources: [], limitations: [], historyDays: 30, staleAfterHours: 48,
+    },
+    locked: { apps: 0, companies: 0, peers: 0, history: 0, countries: 0, spreads: 0, evidence: 0 },
+  });
+  expect(appsModel(appPayload({})).figures).toMatchObject([
+    { label: "Attention score", value: "50.0" },
+    { label: "Rank velocity", value: "0" },
+    { label: "Rating drift", value: "0" },
+    { label: "Ratings added", value: "0" },
+  ]);
+  expect(appsModel(appPayload({ rankVelocity7d: 0.004, ratingChange7d: -0.005, ratingCountGrowth7d: -0.004 })).figures).toMatchObject([
+    { label: "Attention score", value: "50.0" },
+    { label: "Rank velocity", value: "0" },
+    { label: "Rating drift", value: "-0.01" },
+    { label: "Ratings added", value: "0" },
+  ]);
+  expect(appsModel(appPayload({ rankVelocity7d: 1.2, ratingChange7d: -0.015, ratingCountGrowth7d: 12 })).figures).toMatchObject([
+    { label: "Attention score", value: "50.0" },
+    { label: "Rank velocity", value: "+1.2" },
+    { label: "Rating drift", value: "-0.02" },
+    { label: "Ratings added", value: "+12" },
+  ]);
+
+  // HIRE header figures: Capture change rounds before picking sign and tone; Z-score avoids -0.00
+  const hiringPayload = (netChange: number, zScore: number): HiringPayload => ({
+    generatedAt: "2026-12-05T00:00:00Z", proRequired: true,
+    entityId: "e1", symbol: "ACME", name: "Acme Corp", sector: null, mappingConfidence: 1, mappingSourceUrl: null,
+    historyWeeks: 4, status: "ok", signal: null, zScore,
+    latest: {
+      week: "2026-12-01", observedAt: "2026-12-05T00:00:00Z",
+      openCount: 10, added: 0, removed: 0, netChange, changePct: 0,
+      remoteShare: null, remoteKnown: null, evergreenCount: 0, sourceCount: 1, completeness: "complete",
+      confidence: 1, kind: "observed",
+    },
+    series: [], functions: [], seniority: [], countries: [], locations: [], signals: [], peers: [], evidence: [],
+    coverage: {
+      sourceTickers: ["ACME"], sourceUrls: [], firstObservedAt: "2026-11-01", lastObservedAt: "2026-12-05",
+      knownCountryShare: 1, classifiedShare: 1, remoteKnownShare: 1, comparability: "ok",
+    },
+    preview: false, locked: { evidence: 0, history: 0, peers: 0, mix: 0, signals: 0 },
+  });
+  expect(hiringModel(hiringPayload(-0.4, -0.004)).figures).toMatchObject([
+    { label: "Open roles", value: "10" },
+    { label: "Capture change", value: "0", tone: "muted" },
+    { label: "Z-score", value: "0.00" },
+  ]);
+  expect(hiringModel(hiringPayload(-0.5, -0.005)).figures).toMatchObject([
+    { label: "Open roles", value: "10" },
+    { label: "Capture change", value: "-1", tone: "negative" },
+    { label: "Z-score", value: "-0.01" },
+  ]);
+  expect(hiringModel(hiringPayload(0.4, 0.004)).figures).toMatchObject([
+    { label: "Open roles", value: "10" },
+    { label: "Capture change", value: "0", tone: "muted" },
+    { label: "Z-score", value: "0.00" },
+  ]);
+});
+
+test("HIRE Building, Moves, and Signals formatters and signs round first", () => {
+  // Building: change (points, keeping toFixed rounding) and z (1 decimal)
+  expect([buildingNumber("change", -0.0004), signedColor(buildingSign("change", -0.0004), MOCK_COLORS)]).toEqual(["0 pts", "neutral"]);
+  expect([buildingNumber("change", -0.0005), signedColor(buildingSign("change", -0.0005), MOCK_COLORS)]).toEqual(["-0.1 pts", "red"]);
+  expect([buildingNumber("change", 0.0004), signedColor(buildingSign("change", 0.0004), MOCK_COLORS)]).toEqual(["0 pts", "neutral"]);
+  expect([buildingNumber("change", 0), signedColor(buildingSign("change", 0), MOCK_COLORS)]).toEqual(["0 pts", "neutral"]);
+  expect([buildingNumber("change", 0.0115), signedColor(buildingSign("change", 0.0115), MOCK_COLORS)]).toEqual(["+1.1 pts", "green"]);
+  expect([buildingNumber("z", -0.004), signedColor(buildingSign("z", -0.004), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([buildingNumber("z", -0.04), signedColor(buildingSign("z", -0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([buildingNumber("z", -0.05), signedColor(buildingSign("z", -0.05), MOCK_COLORS)]).toEqual(["-0.1", "red"]);
+  expect([buildingNumber("z", 0.04), signedColor(buildingSign("z", 0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect(buildingNumber("roles", 0)).toBe("0");
+
+  // Moves: z (1 decimal) and change (Math.round integer)
+  expect([movesNumber("z", -0.004), signedColor(movesSign("z", -0.004), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([movesNumber("z", -0.04), signedColor(movesSign("z", -0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([movesNumber("z", -0.05), signedColor(movesSign("z", -0.05), MOCK_COLORS)]).toEqual(["-0.1", "red"]);
+  expect([movesNumber("z", 0.04), signedColor(movesSign("z", 0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([movesNumber("change", -0.004), signedColor(movesSign("change", -0.004), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+  expect([movesNumber("change", -0.4), signedColor(movesSign("change", -0.4), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+  expect([movesNumber("change", -0.5), signedColor(movesSign("change", -0.5), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+  expect([movesNumber("change", -0.6), signedColor(movesSign("change", -0.6), MOCK_COLORS)]).toEqual(["-1", "red"]);
+  expect([movesNumber("change", 8 - 10.5), signedColor(movesSign("change", 8 - 10.5), MOCK_COLORS)]).toEqual(["-2", "red"]);
+  expect([movesNumber("change", 0.4), signedColor(movesSign("change", 0.4), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+  expect([movesNumber("change", 0), signedColor(movesSign("change", 0), MOCK_COLORS)]).toEqual(["0", "neutral"]);
+
+  // Moves driver label also keeps Math.round and collapses -0 to "0"
+  const moveWithDriver = (newRoles: number, baselineMean: number): HiringMove => ({
+    symbol: "ACME", name: "Acme Corp", sector: null, industry: null, week: "2026-12-01",
+    newRoles, closedRoles: 0, openRoles: 20, ratio: 0.76, zScore: -1.2, direction: "slowing", signal: "slowing",
+    peerRelative: 0.8, baseline: { weeks: 4, mean: baselineMean, sd: 1, values: [] },
+    peers: { group: "universe", label: "All", companies: 10, medianRatio: 1 },
+    drivers: [{ id: "eng", label: "Engineering", newRoles, baselineMean }],
+    topTitles: [], sourceTickers: ["ACME"], why: "", computedAt: "2026-12-05T00:00:00Z", firstComputedAt: "2026-12-05T00:00:00Z",
+  });
+  const movesBoard = (moves: HiringMove[]): HiringMovesBoard => ({
+    generatedAt: "2026-12-05T00:00:00Z", proRequired: true, preview: false, week: "2026-12-01",
+    filter: "all", total: moves.length, locked: 0, moves,
+    coverage: { measured: moves.length, unmeasured: 0, unmeasuredReasons: {}, baselineWeeks: 4, signals: { accelerating: 0, slowing: moves.length, withPeers: 0 }, computedAt: "2026-12-05T00:00:00Z" },
+  });
+  expect(movesBoardModel(movesBoard([moveWithDriver(8, 10.5), moveWithDriver(10, 10.4)]), "all").sections.board!.rows.map((r) => r.values.driver))
+    .toEqual(["Engineering -2", "Engineering 0"]);
+
+  // Signals: z (1 decimal)
+  expect([signalsNumber("z", -0.004), signedColor(signalsSign("z", -0.004), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([signalsNumber("z", -0.04), signedColor(signalsSign("z", -0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect([signalsNumber("z", -0.05), signedColor(signalsSign("z", -0.05), MOCK_COLORS)]).toEqual(["-0.1", "red"]);
+  expect([signalsNumber("z", 0.04), signedColor(signalsSign("z", 0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
+  expect(signalsNumber("newRoles", 0)).toBe("0");
+});
+
+test("BUZZ, STORES, and AKPI formatters and tones round first and never emit negative zero", () => {
+  // BUZZ: socialStance normalises negative zero; stanceWord keeps the raw +/-0.15 cutoff
+  expect([socialStance(-0.004), stanceWord(-0.004)]).toEqual(["0.00", "mixed"]);
+  expect([socialStance(-0.005), stanceWord(-0.005)]).toEqual(["-0.01", "mixed"]);
+  expect([socialStance(0.004), stanceWord(0.004)]).toEqual(["0.00", "mixed"]);
+  expect([socialStance(0), stanceWord(0)]).toEqual(["0.00", "mixed"]);
+  expect([socialStance(0.146), stanceWord(0.146)]).toEqual(["+0.15", "mixed"]);
+  expect([socialStance(-0.146), stanceWord(-0.146)]).toEqual(["-0.15", "mixed"]);
+  expect([socialStance(0.15), stanceWord(0.15)]).toEqual(["+0.15", "bullish"]);
+  expect([socialStance(-0.15), stanceWord(-0.15)]).toEqual(["-0.15", "bearish"]);
+  expect(socialCount(-0.004)).toBe("0");
+  expect(socialCount(0)).toBe("0");
+  expect(socialRatio(-0.04)).toBe("0.0x");
+  expect([outlierPrice({ price: { changePct: -0.004, asOf: "" } }), signedColor(outlierPriceSign({ price: { changePct: -0.004, asOf: "" } }), MOCK_COLORS)]).toEqual(["0.00%", "neutral"]);
+  expect([outlierPrice({ price: { changePct: -0.005, asOf: "" } }), signedColor(outlierPriceSign({ price: { changePct: -0.005, asOf: "" } }), MOCK_COLORS)]).toEqual(["-0.01%", "red"]);
+  expect([outlierPrice({ price: { changePct: 0.004, asOf: "" } }), signedColor(outlierPriceSign({ price: { changePct: 0.004, asOf: "" } }), MOCK_COLORS)]).toEqual(["0.00%", "neutral"]);
+  expect([outlierPrice({ price: { changePct: 0, asOf: "" } }), signedColor(outlierPriceSign({ price: { changePct: 0, asOf: "" } }), MOCK_COLORS)]).toEqual(["0.00%", "neutral"]);
+
+  // STORES: formatSignedDelta / signedDeltaSign / formatStoreCount / formatRating
+  expect([formatSignedDelta(-0.004), signedDeltaSign(-0.004)]).toEqual(["0", 0]);
+  expect([formatSignedDelta(-0.4), signedDeltaSign(-0.4)]).toEqual(["0", 0]);
+  expect([formatSignedDelta(-0.5), signedDeltaSign(-0.5)]).toEqual(["-1", -1]);
+  expect([formatSignedDelta(0.004), signedDeltaSign(0.004)]).toEqual(["0", 0]);
+  expect([formatSignedDelta(0.4), signedDeltaSign(0.4)]).toEqual(["0", 0]);
+  expect([formatSignedDelta(0), signedDeltaSign(0)]).toEqual(["0", 0]);
+  expect([formatSignedDelta(-0), signedDeltaSign(-0)]).toEqual(["0", 0]);
+  expect(formatStoreCount(-0.004)).toBe("0");
+  expect(formatStoreCount(0)).toBe("0");
+  expect(formatRating(-0.004)).toBe("0.00");
+  expect(formatRating(-0.005)).toBe("-0.01");
+  expect(formatRating(0.004)).toBe("0.00");
+
+  // AKPI: formatPctDelta / pctDeltaSign / formatKpiValue
+  expect([formatPctDelta(-0.004), pctDeltaSign(-0.004)]).toEqual(["0.0%", 0]);
+  expect([formatPctDelta(-0.04), pctDeltaSign(-0.04)]).toEqual(["0.0%", 0]);
+  expect([formatPctDelta(-0.05), pctDeltaSign(-0.05)]).toEqual(["-0.1%", -1]);
+  expect([formatPctDelta(0.004), pctDeltaSign(0.004)]).toEqual(["0.0%", 0]);
+  expect([formatPctDelta(0.04), pctDeltaSign(0.04)]).toEqual(["0.0%", 0]);
+  expect([formatPctDelta(0), pctDeltaSign(0)]).toEqual(["0.0%", 0]);
+  expect(formatKpiValue(-0.004, "%")).toBe("0.0%");
+  expect(formatKpiValue(-0.05, "%")).toBe("-0.1%");
+  expect(formatKpiValue(0.004, "%")).toBe("0.0%");
+  expect(formatKpiValue(0, "%")).toBe("0.0%");
+  expect(formatKpiValue(-0.004)).toBe("0.00");
+  expect(formatKpiValue(-0.005)).toBe("-0.01");
+  expect(formatKpiValue(0.004)).toBe("0.00");
+  expect(formatKpiValue(0)).toBe("0");
+  expect(formatKpiValue(-0)).toBe("0");
 });

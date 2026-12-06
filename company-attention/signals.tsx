@@ -5,7 +5,7 @@ import { isoDay } from "gloomberb/utils";
 import { signedColor, toneColor } from "gloomberb/components";
 import { cachedSignals, fetchSignals, loadSignals, validateSignals, type SignalsPayload } from "./client";
 import { HiringFeedView, postingDetailFacts, type HiringTabProps } from "./feed-view";
-import { companySignalsModel, isSignalsFilter, isSignalsView, signalFacts, signalsBoardModel, signalsNumber, SIGNAL_FILTERS, SIGNALS_SIGNED_COLUMNS, SIGNALS_VIEWS, type SignalsRow } from "./signals-model";
+import { companySignalsModel, isSignalsFilter, isSignalsView, signalFacts, signalsBoardModel, signalsNumber, signalsSign, SIGNAL_FILTERS, SIGNALS_SIGNED_COLUMNS, SIGNALS_VIEWS, type SignalsRow } from "./signals-model";
 
 /** A board with no first, or a company with no spike, leaves those columns out. */
 const QUIET_COLUMNS: Record<string, readonly string[]> = { prior: [""], since: [""], mean: [""], pace: [""], z: [""], companyPace: [""], title: [""] };
@@ -52,7 +52,7 @@ export function HiringSignalsView({ group, ...props }: HiringTabProps & { group:
         return { text: value, color: toneColor(tone, colors), keepColorWhenSelected: tone !== "muted" };
       }
       if (column.id === "check" && typeof value === "string") return { text: value, value, color: toneColor("warning", colors), keepColorWhenSelected: true };
-      if (typeof value === "number") return { text: signalsNumber(column.id, value), value, color: SIGNALS_SIGNED_COLUMNS.has(column.id) ? signedColor(value, colors) : column.id === "mean" || column.id === "prior" ? colors.textDim : colors.text };
+      if (typeof value === "number") return { text: signalsNumber(column.id, value), value, color: SIGNALS_SIGNED_COLUMNS.has(column.id) ? signedColor(signalsSign(column.id, value), colors) : column.id === "mean" || column.id === "prior" ? colors.textDim : colors.text };
       if (column.id === "label" && row.values.country) return withCountryFlag({ text: value, value, color: colors.textBright }, String(row.values.country), desktop);
       // Since draws the first watched week without its year; an export keeps the ISO day.
       if (column.id === "since" && typeof value === "string") return { text: value, value: isoDay(row.signal?.history.watchedSince) ?? value, color: colors.textDim };

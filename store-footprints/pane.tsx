@@ -22,6 +22,7 @@ import { isPlainKey } from "gloomberb/utils";
 import { useCloudAccessFooter } from "gloomberb/cloud";
 import { listingIdentity } from "gloomberb/utils";
 import { loadAltStores } from "./client";
+import { formatPlainFixed } from "../signed";
 import {
   STORE_BOARD_COLUMNS,
   STORE_BRANCH_COLUMNS,
@@ -30,6 +31,7 @@ import {
   formatRating,
   formatSignedDelta,
   formatStoreCount,
+  signedDeltaSign,
   sortStoreBoard,
   sortStoreBranches,
   type StoreBoardSort,
@@ -48,7 +50,8 @@ function renderBoardCell(row: CloudAltStoreBoardRow, column: DataTableColumn, _i
       : formatStoreCount(row.totalReviews);
   if (state.selected) return { text, color: colors.selectedText };
   if (column.id === "netChange30d") {
-    return { text, color: row.netChange30d > 0 ? colors.positive : row.netChange30d < 0 ? colors.negative : colors.textMuted };
+    const sign = signedDeltaSign(row.netChange30d);
+    return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.textMuted };
   }
   return { text, color: column.id === "primarySymbol" || column.id === "topCountry" ? colors.textMuted : colors.text };
 }
@@ -89,7 +92,7 @@ function BranchDetail({ branch, width, height }: { branch: CloudAltStoreBranch; 
           {branch.brand ? <Text fg={colors.textMuted} wrapMode="word" wrapText>{`Brand: ${branch.brand}`}</Text> : null}
           {branch.address ? <Text fg={colors.textMuted} wrapMode="word" wrapText>{`Address: ${branch.address}`}</Text> : null}
           {branch.lat != null && branch.lon != null ? (
-            <Text fg={colors.textMuted} wrapMode="none">{`Coordinates: ${branch.lat.toFixed(5)}, ${branch.lon.toFixed(5)}`}</Text>
+            <Text fg={colors.textMuted} wrapMode="none">{`Coordinates: ${formatPlainFixed(branch.lat, 5)}, ${formatPlainFixed(branch.lon, 5)}`}</Text>
           ) : null}
         </Box>
       </ScrollBox>

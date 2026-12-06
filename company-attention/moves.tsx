@@ -4,7 +4,7 @@ import { openFormModal } from "gloomberb/components";
 import { signedColor, toneColor } from "gloomberb/components";
 import { cachedMoves, fetchMoves, loadMoves, validateMoves, type MovesPayload } from "./client";
 import { HiringFeedView, type HiringTabProps } from "./feed-view";
-import { companyMovesModel, isMovesFilter, isMovesView, moveFacts, movesBoardModel, movesNumber, MOVES_FILTERS, MOVES_SIGNED_COLUMNS, MOVES_VIEWS, SIGNAL_TONE, type MovesRow } from "./moves-model";
+import { companyMovesModel, isMovesFilter, isMovesView, moveFacts, movesBoardModel, movesNumber, movesSign, MOVES_FILTERS, MOVES_SIGNED_COLUMNS, MOVES_VIEWS, SIGNAL_TONE, type MovesRow } from "./moves-model";
 
 /** Every row of the board reads the same week; a company's weeks before any move have no pace yet. */
 const QUIET_COLUMNS: Record<string, readonly string[]> = { pace: [""], z: [""], signal: [""], excluded: [""], driver: [""] };
@@ -52,7 +52,7 @@ export function HiringMovesView(props: HiringTabProps) {
       }
       // A flagged move is shown, not alerted.
       if (column.id === "check" && typeof value === "string") return { text: value, value, color: toneColor("warning", colors), keepColorWhenSelected: true };
-      if (typeof value === "number") return { text: movesNumber(column.id, value), value, color: MOVES_SIGNED_COLUMNS.has(column.id) ? signedColor(value, colors) : column.id === "mean" ? colors.textDim : colors.text };
+      if (typeof value === "number") return { text: movesNumber(column.id, value), value, color: MOVES_SIGNED_COLUMNS.has(column.id) ? signedColor(movesSign(column.id, value), colors) : column.id === "mean" ? colors.textDim : colors.text };
       return undefined;
     }} />;
 }

@@ -43,15 +43,23 @@ const kindText = (shift: Pick<HiringBuildingShift, "dimension">) => shift.dimens
 const share = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? MISSING_VALUE : value <= 0 ? "0%" : `${formatPlainNumber(value * 100, value < 0.1 ? 1 : 0)}%`;
 const pointsDecimals = (value: number) => Math.abs(value) < 0.1 ? 1 : 0;
 /** A change of share in points, as it rounds: "+23 pts", "+5.2 pts", "0 pts". */
+const pointsRounded = (value: number) => {
+  const rounded = Number((value * 100).toFixed(pointsDecimals(value)));
+  return rounded === 0 ? 0 : rounded;
+};
 const points = (value: number) => {
-  const formatted = formatSignedNumber(value * 100, pointsDecimals(value));
-  return /[1-9]/.test(formatted) ? `${formatted} pts` : "0 pts";
+  const rounded = pointsRounded(value);
+  return rounded === 0 ? "0 pts" : `${formatSignedNumber(rounded, pointsDecimals(value))} pts`;
 };
 /** The sign a change or z-score shows at its display precision, so one that rounds to nothing is not coloured. */
-export const buildingSign = (columnId: string, value: number): -1 | 0 | 1 =>
-  columnId === "change" ? roundedSign(value * 100, pointsDecimals(value))
-    : columnId === "z" ? roundedSign(value, 1)
-      : roundedSign(value, 0);
+export const buildingSign = (columnId: string, value: number): -1 | 0 | 1 => {
+  if (columnId === "change") {
+    if (!Number.isFinite(value)) return 0;
+    const rounded = pointsRounded(value);
+    return rounded > 0 ? 1 : rounded < 0 ? -1 : 0;
+  }
+  return roundedSign(value, columnId === "z" ? 1 : 0);
+};
 const signed = (value: number, decimals = 1) => hiringSigned(value, decimals);
 const pace = (value: number | null) => value == null ? "from none" : hiringPace(value);
 

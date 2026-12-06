@@ -10,7 +10,7 @@ import { buildingNumber, buildingSign } from "./company-attention/building-model
 import { appsModel, attentionNumber, attentionSign, count, hiringAverage, hiringCount, hiringModel, hiringPace, hiringSigned, remoteText } from "./company-attention/model";
 import { movesNumber, movesSign } from "./company-attention/moves-model";
 import { signalsNumber, signalsSign } from "./company-attention/signals-model";
-import { formatPlainNumber, formatSignedFixed, formatSignedNumber, roundToDecimals, roundedSign, signedTone } from "./signed";
+import { fixedSign, formatPlainFixed, formatPlainNumber, formatSignedFixed, formatSignedNumber, roundedSign, signedTone } from "./signed";
 import { socialCount, socialRatio, socialStance, stanceWord } from "./social-mentions/model";
 import { outlierPrice, outlierPriceSign } from "./social-mentions/outliers-model";
 import { formatRating, formatSignedDelta, formatStoreCount, signedDeltaSign } from "./store-footprints/model";
@@ -168,30 +168,37 @@ const MOCK_COLORS = {
   textMuted: "neutral",
 } as ThemeColors;
 
-test("shared signed rounding helpers avoid negative zero and derive sign/tone from rounded values", () => {
-  expect(Object.is(roundToDecimals(-0.004, 2), 0)).toBe(true);
-  expect(Object.is(roundToDecimals(-0, 0), 0)).toBe(true);
-  expect(roundToDecimals(-0.005, 2)).toBe(-0.01);
-
+test("shared signed formatting helpers preserve formatter rounding and derive sign/tone from formatted digits", () => {
   expect([formatSignedNumber(-0.004, 2), roundedSign(-0.004, 2), signedTone(-0.004, 2)]).toEqual(["0.00", 0, "muted"]);
   expect([formatSignedNumber(-0.005, 2), roundedSign(-0.005, 2), signedTone(-0.005, 2)]).toEqual(["-0.01", -1, "negative"]);
   expect([formatSignedNumber(0.004, 2), roundedSign(0.004, 2), signedTone(0.004, 2)]).toEqual(["0.00", 0, "muted"]);
   expect([formatSignedNumber(0.005, 2), roundedSign(0.005, 2), signedTone(0.005, 2)]).toEqual(["+0.01", 1, "positive"]);
+  // Midpoints keep Intl.NumberFormat half-expand rounding rather than pre-rounding with toFixed.
+  expect([formatSignedNumber(0.015, 2), roundedSign(0.015, 2), signedTone(0.015, 2)]).toEqual(["+0.02", 1, "positive"]);
+  expect([formatSignedNumber(-0.015, 2), roundedSign(-0.015, 2), signedTone(-0.015, 2)]).toEqual(["-0.02", -1, "negative"]);
+  expect([formatSignedNumber(1.15, 1), roundedSign(1.15, 1), signedTone(1.15, 1)]).toEqual(["+1.2", 1, "positive"]);
+  expect([formatSignedNumber(-1.15, 1), roundedSign(-1.15, 1), signedTone(-1.15, 1)]).toEqual(["-1.2", -1, "negative"]);
   expect([formatSignedNumber(0, 0), roundedSign(0, 0), signedTone(0, 0)]).toEqual(["0", 0, "muted"]);
+  expect([formatSignedNumber(-0, 0), roundedSign(-0, 0), signedTone(-0, 0)]).toEqual(["0", 0, "muted"]);
   expect([formatSignedNumber(-0.004, 0), roundedSign(-0.004, 0), signedTone(-0.004, 0)]).toEqual(["0", 0, "muted"]);
   expect([formatSignedNumber(-0.4, 0), roundedSign(-0.4, 0), signedTone(-0.4, 0)]).toEqual(["0", 0, "muted"]);
   expect([formatSignedNumber(-0.5, 0), roundedSign(-0.5, 0), signedTone(-0.5, 0)]).toEqual(["-1", -1, "negative"]);
   expect([formatSignedNumber(0.4, 0), roundedSign(0.4, 0), signedTone(0.4, 0)]).toEqual(["0", 0, "muted"]);
   expect(formatSignedNumber(1234.567, 2)).toBe("+1,234.57");
 
-  expect(formatSignedFixed(-0.004, 2)).toBe("0.00");
-  expect(formatSignedFixed(-0.005, 2)).toBe("-0.01");
-  expect(formatSignedFixed(0.004, 2)).toBe("0.00");
-  expect(formatSignedFixed(0, 0)).toBe("0");
+  expect([formatSignedFixed(-0.004, 2), fixedSign(-0.004, 2)]).toEqual(["0.00", 0]);
+  expect([formatSignedFixed(-0.005, 2), fixedSign(-0.005, 2)]).toEqual(["-0.01", -1]);
+  expect([formatSignedFixed(0.004, 2), fixedSign(0.004, 2)]).toEqual(["0.00", 0]);
+  expect([formatSignedFixed(0, 0), fixedSign(0, 0)]).toEqual(["0", 0]);
+  expect(formatPlainFixed(-0.004, 2)).toBe("0.00");
+  expect(formatPlainFixed(-0.005, 2)).toBe("-0.01");
 
   expect(formatPlainNumber(-0.004, 2)).toBe("0.00");
   expect(formatPlainNumber(-0.005, 2)).toBe("-0.01");
   expect(formatPlainNumber(0.004, 2)).toBe("0.00");
+  expect(formatPlainNumber(0.015, 2)).toBe("0.02");
+  expect(formatPlainNumber(-0.015, 2)).toBe("-0.02");
+  expect(formatPlainNumber(1.15, 1)).toBe("1.2");
   expect(formatPlainNumber(0, 0)).toBe("0");
   expect(formatPlainNumber(-0.004, 0)).toBe("0");
 });
@@ -203,6 +210,8 @@ test("APPS and HIRE formatters and header figures round first before picking sig
     expect([attentionNumber(col, -0.005), signedColor(attentionSign(col, -0.005), MOCK_COLORS)]).toEqual(["-0.01", "red"]);
     expect([attentionNumber(col, 0.004), signedColor(attentionSign(col, 0.004), MOCK_COLORS)]).toEqual(["0.00", "neutral"]);
     expect([attentionNumber(col, 0.005), signedColor(attentionSign(col, 0.005), MOCK_COLORS)]).toEqual(["+0.01", "green"]);
+    expect([attentionNumber(col, 0.015), signedColor(attentionSign(col, 0.015), MOCK_COLORS)]).toEqual(["+0.02", "green"]);
+    expect([attentionNumber(col, -0.015), signedColor(attentionSign(col, -0.015), MOCK_COLORS)]).toEqual(["-0.02", "red"]);
   }
   // One-decimal signed column (change)
   expect([attentionNumber("change", -0.04), signedColor(attentionSign("change", -0.04), MOCK_COLORS)]).toEqual(["0.0", "neutral"]);
@@ -216,7 +225,7 @@ test("APPS and HIRE formatters and header figures round first before picking sig
     expect([attentionNumber(col, 0.4), signedColor(attentionSign(col, 0.4), MOCK_COLORS)]).toEqual(["0", "neutral"]);
     expect([attentionNumber(col, 0), signedColor(attentionSign(col, 0), MOCK_COLORS)]).toEqual(["0", "neutral"]);
   }
-  // Unsigned columns and helpers never emit -0 / -0.00
+  // Unsigned columns and helpers never emit -0 / -0.00 and keep Intl half-expand midpoints
   expect(attentionNumber("z", -0.004)).toBe("0.00");
   expect(attentionNumber("z", -0.005)).toBe("-0.01");
   expect(count(-0.004)).toBe("0");
@@ -224,10 +233,13 @@ test("APPS and HIRE formatters and header figures round first before picking sig
   expect(remoteText(-0.4, 5)).toBe("0% of 5 known");
   expect(hiringCount(-0.4)).toBe("0");
   expect(hiringPace(-0.04)).toBe("0.0x");
+  expect(hiringPace(1.15)).toBe("1.2x");
   expect(hiringAverage(-0.04)).toBe("0.0");
   expect(hiringSigned(-0.004, 2)).toBe("0.00");
   expect(hiringSigned(-0.005, 2)).toBe("-0.01");
   expect(hiringSigned(0.004, 2)).toBe("0.00");
+  expect(hiringSigned(0.015, 2)).toBe("+0.02");
+  expect(hiringSigned(-0.015, 2)).toBe("-0.02");
   expect(hiringSigned(0, 0)).toBe("0");
 
   // APPS header figures: Rating drift / Rank velocity / Ratings added
@@ -329,13 +341,15 @@ test("HIRE Building, Moves, and Signals formatters and signs round first", () =>
 });
 
 test("BUZZ, STORES, and AKPI formatters and tones round first and never emit negative zero", () => {
-  // BUZZ: socialStance / stanceWord / socialCount / socialRatio / outlierPrice
+  // BUZZ: socialStance normalises negative zero; stanceWord keeps the raw +/-0.15 cutoff
   expect([socialStance(-0.004), stanceWord(-0.004)]).toEqual(["0.00", "mixed"]);
   expect([socialStance(-0.005), stanceWord(-0.005)]).toEqual(["-0.01", "mixed"]);
   expect([socialStance(0.004), stanceWord(0.004)]).toEqual(["0.00", "mixed"]);
   expect([socialStance(0), stanceWord(0)]).toEqual(["0.00", "mixed"]);
-  expect([socialStance(-0.146), stanceWord(-0.146)]).toEqual(["-0.15", "bearish"]);
-  expect([socialStance(0.146), stanceWord(0.146)]).toEqual(["+0.15", "bullish"]);
+  expect([socialStance(0.146), stanceWord(0.146)]).toEqual(["+0.15", "mixed"]);
+  expect([socialStance(-0.146), stanceWord(-0.146)]).toEqual(["-0.15", "mixed"]);
+  expect([socialStance(0.15), stanceWord(0.15)]).toEqual(["+0.15", "bullish"]);
+  expect([socialStance(-0.15), stanceWord(-0.15)]).toEqual(["-0.15", "bearish"]);
   expect(socialCount(-0.004)).toBe("0");
   expect(socialCount(0)).toBe("0");
   expect(socialRatio(-0.04)).toBe("0.0x");

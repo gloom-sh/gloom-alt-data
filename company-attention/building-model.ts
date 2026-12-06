@@ -2,7 +2,7 @@ import { formatDayTime } from "gloomberb/components";
 import type { DataTableColumn, StatItem } from "gloomberb/components";
 import type { HiringBuildingBoard, HiringBuildingFilter, HiringBuildingHold, HiringBuildingShift, HiringBuildingSkip, HiringCompanyBuilding, HiringMixRow, HiringMovePosting } from "../api/hiring";
 import { MISSING_VALUE } from "gloomberb/utils";
-import { formatPlainNumber, formatSignedNumber, roundToDecimals, roundedSign } from "../signed";
+import { formatPlainNumber, formatSignedNumber, roundedSign } from "../signed";
 import { countOf, freePreviewNote, previewCantFilter } from "gloomberb/cloud";
 import { humanLabel } from "gloomberb/components";
 import { attentionColumn as column, hiringCount as count, hiringDayLabel as dayLabel, hiringPace, hiringSigned, type AttentionRow } from "./model";
@@ -43,10 +43,9 @@ const kindText = (shift: Pick<HiringBuildingShift, "dimension">) => shift.dimens
 const share = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? MISSING_VALUE : value <= 0 ? "0%" : `${formatPlainNumber(value * 100, value < 0.1 ? 1 : 0)}%`;
 const pointsDecimals = (value: number) => Math.abs(value) < 0.1 ? 1 : 0;
 /** A change of share in points, as it rounds: "+23 pts", "+5.2 pts", "0 pts". */
-const pointsRounded = (value: number) => roundToDecimals(value * 100, pointsDecimals(value));
 const points = (value: number) => {
-  const rounded = pointsRounded(value);
-  return rounded === 0 ? "0 pts" : `${formatSignedNumber(rounded, pointsDecimals(value))} pts`;
+  const formatted = formatSignedNumber(value * 100, pointsDecimals(value));
+  return /[1-9]/.test(formatted) ? `${formatted} pts` : "0 pts";
 };
 /** The sign a change or z-score shows at its display precision, so one that rounds to nothing is not coloured. */
 export const buildingSign = (columnId: string, value: number): -1 | 0 | 1 =>

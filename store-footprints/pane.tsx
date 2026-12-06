@@ -22,7 +22,7 @@ import { isPlainKey } from "gloomberb/utils";
 import { useCloudAccessFooter } from "gloomberb/cloud";
 import { listingIdentity } from "gloomberb/utils";
 import { loadAltStores } from "./client";
-import { roundToDecimals } from "../signed";
+import { formatPlainFixed } from "../signed";
 import {
   STORE_BOARD_COLUMNS,
   STORE_BRANCH_COLUMNS,
@@ -92,7 +92,7 @@ function BranchDetail({ branch, width, height }: { branch: CloudAltStoreBranch; 
           {branch.brand ? <Text fg={colors.textMuted} wrapMode="word" wrapText>{`Brand: ${branch.brand}`}</Text> : null}
           {branch.address ? <Text fg={colors.textMuted} wrapMode="word" wrapText>{`Address: ${branch.address}`}</Text> : null}
           {branch.lat != null && branch.lon != null ? (
-            <Text fg={colors.textMuted} wrapMode="none">{`Coordinates: ${roundToDecimals(branch.lat, 5).toFixed(5)}, ${roundToDecimals(branch.lon, 5).toFixed(5)}`}</Text>
+            <Text fg={colors.textMuted} wrapMode="none">{`Coordinates: ${formatPlainFixed(branch.lat, 5)}, ${formatPlainFixed(branch.lon, 5)}`}</Text>
           ) : null}
         </Box>
       </ScrollBox>

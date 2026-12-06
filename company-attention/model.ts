@@ -4,7 +4,7 @@ import type { HiringBoard, HiringPayload, HiringSummary } from "../api/hiring";
 import type { AppAttentionPayload, AppCompany } from "../api/app-attention";
 import { humanLabel } from "gloomberb/components";
 import { MISSING_VALUE } from "gloomberb/utils";
-import { formatPlainNumber, formatSignedNumber, roundedSign, signedTone } from "../signed";
+import { formatPlainFixed, formatPlainNumber, formatSignedNumber, roundedSign, signedTone } from "../signed";
 import { countOf, freePreviewNote } from "gloomberb/cloud";
 import { countryName, postingPlace, postingTitle } from "./job-posting";
 import { formatDay } from "gloomberb/utils";
@@ -204,7 +204,7 @@ export function hiringModel(data: HiringBoard | HiringPayload, mix = "functions"
       ...(latest.netChange != null ? [{ label: "Capture change", value: signed(latest.netChange), detail: `vs ${priorCapture} roles`, tone: signedTone(latest.netChange, 0) }] : []),
       ...(latest.remoteShare != null ? [{ label: "Remote", value: `${formatPlainNumber(latest.remoteShare * 100, 0)}%`,
         detail: latest.remoteKnown == null ? "of known work modes" : `of ${count(latest.remoteKnown)} known` }] : []),
-      ...(detail?.zScore != null ? [{ label: "Z-score", value: formatPlainNumber(detail.zScore, 2), detail: detail.signal ? `hiring ${detail.signal}` : undefined,
+      ...(detail?.zScore != null ? [{ label: "Z-score", value: formatPlainFixed(detail.zScore, 2), detail: detail.signal ? `hiring ${detail.signal}` : undefined,
         tone: detail.signal === "surge" ? "positive" as const : detail.signal === "freeze" ? "negative" as const : undefined }] : []),
     ] : [],
     sections: {
@@ -265,7 +265,7 @@ function appsUnmappedReason(data: AppAttentionPayload, filtered: boolean): strin
 /** `filtered`: a country or chart narrows the rows, so an empty table is about the filter, not the company. */
 export function appsModel(data: AppAttentionPayload, mix = "countries", filtered = false): AttentionModel {
   const unmapped = appsUnmappedReason(data, filtered);
-  const evidence = data.evidence.map((row): AttentionRow => ({ id: `${row.revisionId}:${row.appId}`, url: row.sourceUrl, values: { name: row.name, country: row.country, chart: row.chart, rank: row.rank, observed: row.observedAt.slice(0, 10), confidence: row.confidence * 100 }, details: facts([["Chart", `${countryName(row.country) ?? row.country} · ${humanLabel(row.chart)}`], ["Rank", row.rank == null ? null : count(row.rank)], ["Rating", row.rating == null ? null : `${formatPlainNumber(row.rating, 2)} / 5`], ["Ratings", row.ratingCount == null ? null : count(row.ratingCount)], ["Written reviews", row.reviewCount == null ? null : count(row.reviewCount)], ["Seen", day(row.observedAt)], ["Updated in store", day(row.sourceUpdatedAt)]]),
+  const evidence = data.evidence.map((row): AttentionRow => ({ id: `${row.revisionId}:${row.appId}`, url: row.sourceUrl, values: { name: row.name, country: row.country, chart: row.chart, rank: row.rank, observed: row.observedAt.slice(0, 10), confidence: row.confidence * 100 }, details: facts([["Chart", `${countryName(row.country) ?? row.country} · ${humanLabel(row.chart)}`], ["Rank", row.rank == null ? null : count(row.rank)], ["Rating", row.rating == null ? null : `${formatPlainFixed(row.rating, 2)} / 5`], ["Ratings", row.ratingCount == null ? null : count(row.ratingCount)], ["Written reviews", row.reviewCount == null ? null : count(row.reviewCount)], ["Seen", day(row.observedAt)], ["Updated in store", day(row.sourceUpdatedAt)]]),
     links: [...(row.mappingSourceUrl ? [{ label: "Ownership", url: row.mappingSourceUrl }] : []), ...(row.ratingSourceUrl ? [{ label: "Ratings", url: row.ratingSourceUrl }] : [])] }));
   return {
     asOf: data.summary.lastObservedAt,
@@ -276,7 +276,7 @@ export function appsModel(data: AppAttentionPayload, mix = "countries", filtered
     ...(unmapped ? { unmapped } : {}),
     // Seven-day figures appear once a week of captures can give them.
     figures: [
-      { label: "Attention score", value: formatPlainNumber(data.summary.attentionScore, 1), detail: "/ 100" },
+      { label: "Attention score", value: formatPlainFixed(data.summary.attentionScore, 1), detail: "/ 100" },
       ...(data.summary.rankVelocity7d != null ? [{ label: "Rank velocity", value: signed(data.summary.rankVelocity7d, 2), detail: "places / day" }]
         : [{ label: "Apps", value: count(data.summary.appCount), detail: `${count(data.summary.countryCount)} countries` }]),
       ...(data.summary.ratingChange7d != null ? [{ label: "Rating drift", value: signed(data.summary.ratingChange7d, 2), detail: "7D / 5" }] : []),

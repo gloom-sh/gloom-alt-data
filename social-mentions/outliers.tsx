@@ -180,7 +180,7 @@ export function SocialOutliersView({ width, height, focused, renderTicker }: {
       case "stance": {
         if (row.stance == null) return missingCell(colors);
         const word = stanceWord(row.stance);
-        return { text: socialStance(row.stance), value: row.stance, color: word === "bullish" ? colors.positive : word === "bearish" ? colors.negative : colors.text };
+        return { text: socialStance(row.stance), value: row.stance, color: word === "bullish" ? signedColor(1, colors) : word === "bearish" ? signedColor(-1, colors) : colors.text };
       }
       case "price": return row.price ? { text: outlierPrice(row), value: row.price.changePct, color: signedColor(outlierPriceSign(row), colors) } : missingCell(colors);
     }

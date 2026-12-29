@@ -22,10 +22,11 @@ import { useTickerColumn } from "gloomberb/react";
 import { useTickerJumpHints } from "gloomberb/react";
 import { lockedTableCell, lockedTableOverlay } from "gloomberb/cloud";
 import { isCloudSessionRequired, useResearchCloudSession } from "gloomberb/cloud";
-import { humanLabel, listingCell, missingCell, shareCell, signedColor, toneColor, withoutQuietColumns, type StateTone } from "gloomberb/components";
+import { humanLabel, listingCell, missingCell, shareCell, signedColor, withoutQuietColumns, type StateTone } from "gloomberb/components";
 import { AppRankView } from "./app-rank";
 import { cachedAttention, fetchAttention, fetchPostingDetail, loadAttention, validateAttention, type AttentionPayload } from "./client";
 import { appsModel, attentionNumber, attentionPaneTabs, attentionRowTicker, attentionSeries, attentionSign, count, hiringModel, OBSERVED_LABELS, remoteText, SIGNED_COLUMNS, sortAttentionRows, type AttentionKind, type AttentionPaneTab, type AttentionRow, type AttentionTab } from "./model";
+import { directionColor, directionFigures } from "../direction-colors";
 import { formatPlainFixed } from "../signed";
 import { HiringMovesView } from "./moves";
 import { HiringSignalsView } from "./signals";
@@ -177,6 +178,7 @@ function AttentionView({ kind, symbol, width, height, focused, initialTab }: Siz
   const { strip, rows: tabRows } = usePaneTabs(!signInWall && !openCompany && !app ? { tabs, activeValue: paneTab, onSelect: (value) => { setTab(value); setOpenEvidence(null); }, focused, dense: true } : null);
   const bodyHeight = Math.max(3, height - tabRows);
   const series = useMemo(() => model ? attentionSeries(model, colors.textBright) : [], [model, colors.textBright]);
+  const figures = useMemo(() => directionFigures(model?.figures, colors), [model, colors]);
   const chartSelection = useChartTableSelection({ rows, getId: rowId, getDate: rowDate, selectedId: selected?.id ?? null, onSelect: setSelected, focused: focused && !detailOpen, enabled: tab === "chart" });
   useAutoRefresh(resource.updatedAt, resource.load);
   usePaneRefreshKey(() => { resource.reload(); paged.reload(); }, { focused: focused && !detailOpen && !moves });
@@ -226,7 +228,7 @@ function AttentionView({ kind, symbol, width, height, focused, initialTab }: Siz
           // A filter change reloads under the query bar, which stays.
           status={!data ? { loading: resource.loading, error: resource.error, subject: kind === "hiring" ? "hiring momentum" : "app attention" }
             : !model || !section ? { empty: true, emptyTitle: "Observations are not available yet." } : undefined}
-          rootBefore={<ChartTableHeader width={width} height={bodyHeight} tableRows={rows.length} tableColumns={columns} query={query} figures={model?.figures}
+          rootBefore={<ChartTableHeader width={width} height={bodyHeight} tableRows={rows.length} tableColumns={columns} query={query} figures={figures}
             // A company with no apps mapped has nothing to chart: the table says why, once.
             chart={model && tab === "chart" && !model.unmapped ? { series, ...chartSelection, formatValue: (value) => kind === "hiring" ? count(value) : formatPlainFixed(value, 1), empty: series.length ? undefined : (model.preview ? "Full history requires Pro."
               : model.chart.since ? `Collecting history since ${model.chart.since.slice(0, 10)}` : "Collecting history"), remoteKind: `${kind}-history` } : null} />}
@@ -247,7 +249,7 @@ function AttentionView({ kind, symbol, width, height, focused, initialTab }: Siz
             const value = row.values[column.id];
             if (value == null || value === "") return missingCell(colors);
             if (column.id === "symbol" && typeof value === "string") return listingCell(value, colors, state.selected);
-            if (column.id === "signal" && typeof value === "string") return { text: value, color: toneColor(SIGNAL_TONES[value] ?? "text", colors), keepColorWhenSelected: value === "Surge" || value === "Freeze" };
+            if (column.id === "signal" && typeof value === "string") return { text: value, color: directionColor(SIGNAL_TONES[value] ?? "text", colors), keepColorWhenSelected: value === "Surge" || value === "Freeze" };
             const numeric = typeof value === "number";
             if (column.id === "remote" && numeric) {
               const known = row.values.remoteKnown;

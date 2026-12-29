@@ -16,7 +16,7 @@ import { staticSeries } from "gloomberb/components";
 import { useAsyncResource, useAutoRefresh, usePluginPaneState, useShortcut } from "gloomberb/react";
 import { usePaneInstance } from "gloomberb/react";
 import { usePaneTickerIdentity } from "gloomberb/react";
-import { colors } from "gloomberb/theme";
+import { colors, priceColor } from "gloomberb/theme";
 import type { PaneProps } from "gloomberb/types/plugin";
 import { Box } from "gloomberb/ui";
 import { isPlainKey } from "gloomberb/utils";
@@ -58,7 +58,7 @@ function renderSeriesCell(row: KpiSeries, column: DataTableColumn, _index: numbe
   if (column.id === "yoyPct") {
     if (row.yoyPct == null || !Number.isFinite(row.yoyPct)) return { text, color: colors.textMuted };
     const sign = pctDeltaSign(row.yoyPct);
-    return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.text };
+    return { text, color: sign === 0 ? colors.text : priceColor(sign, colors) };
   }
   return { text, color: column.id === "geography" || column.id === "frequency" || column.id === "latestDate" ? colors.textMuted : colors.text };
 }
@@ -79,7 +79,7 @@ function renderPointCell(unit: string) {
     if (column.id === "yoyPct") {
       if (row.yoyPct == null || !Number.isFinite(row.yoyPct)) return { text, color: colors.textMuted };
       const sign = pctDeltaSign(row.yoyPct);
-      return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.text };
+      return { text, color: sign === 0 ? colors.text : priceColor(sign, colors) };
     }
     return { text, color: column.id === "momPct" ? colors.textMuted : colors.text };
   };

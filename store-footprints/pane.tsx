@@ -15,7 +15,7 @@ import {
 import { useAsyncResource, useAutoRefresh, usePluginPaneState, useShortcut } from "gloomberb/react";
 import { usePaneInstance } from "gloomberb/react";
 import { usePaneTickerIdentity } from "gloomberb/react";
-import { colors } from "gloomberb/theme";
+import { colors, priceColor } from "gloomberb/theme";
 import type { PaneProps } from "gloomberb/types/plugin";
 import { Box, ScrollBox, Text, useUiCapabilities } from "gloomberb/ui";
 import { isPlainKey } from "gloomberb/utils";
@@ -51,7 +51,7 @@ function renderBoardCell(row: CloudAltStoreBoardRow, column: DataTableColumn, _i
   if (state.selected) return { text, color: colors.selectedText };
   if (column.id === "netChange30d") {
     const sign = signedDeltaSign(row.netChange30d);
-    return { text, color: sign > 0 ? colors.positive : sign < 0 ? colors.negative : colors.textMuted };
+    return { text, color: sign === 0 ? colors.textMuted : priceColor(sign, colors) };
   }
   return { text, color: column.id === "primarySymbol" || column.id === "topCountry" ? colors.textMuted : colors.text };
 }

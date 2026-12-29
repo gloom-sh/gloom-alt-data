@@ -7,7 +7,7 @@ import { CompositeChart, DataTableStackView, EmptyState, PaneStatusBody, usePane
 import { useUtcDay } from "gloomberb/react";
 import { reportFooterInfo } from "gloomberb/utils";
 import { socialMentionsHeadless } from "./headless";
-import { colors } from "gloomberb/theme";
+import { colors, priceColor } from "gloomberb/theme";
 import type { SocialMentionPost, SocialMentionsRange } from "../api/social-mentions";
 import { staticSeries } from "gloomberb/components";
 import type { PaneProps } from "gloomberb/types/plugin";
@@ -26,7 +26,7 @@ const PENDING_RETRY_MS = 5_000;
 const clearDenied = (error: unknown) => error instanceof Error && isCloudSessionRequired(error.message);
 const stanceColor = (value: number | null) => {
   const word = stanceWord(value);
-  return word == null ? colors.textMuted : word === "bullish" ? colors.positive : word === "bearish" ? colors.negative : colors.text;
+  return word == null ? colors.textMuted : word === "bullish" ? priceColor(1, colors) : word === "bearish" ? priceColor(-1, colors) : colors.text;
 };
 const RANGES: SocialMentionsRange[] = ["1y", "5y", "max"];
 

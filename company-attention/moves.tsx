@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { HiringMovesFilter } from "../api/hiring";
 import { openFormModal } from "gloomberb/components";
 import { signedColor, toneColor } from "gloomberb/components";
+import { directionColor } from "../direction-colors";
 import { cachedMoves, fetchMoves, loadMoves, validateMoves, type MovesPayload } from "./client";
 import { HiringFeedView, type HiringTabProps } from "./feed-view";
 import { companyMovesModel, isMovesFilter, isMovesView, moveFacts, movesBoardModel, movesNumber, movesSign, MOVES_FILTERS, MOVES_SIGNED_COLUMNS, MOVES_VIEWS, SIGNAL_TONE, type MovesRow } from "./moves-model";
@@ -48,7 +49,7 @@ export function HiringMovesView(props: HiringTabProps) {
     renderValueCell={(_row, column, value, _selected, { colors }) => {
       if (column.id === "signal" && typeof value === "string") {
         const tone = SIGNAL_TONE[value] ?? "muted";
-        return { text: value, color: toneColor(tone, colors), keepColorWhenSelected: tone !== "muted" };
+        return { text: value, color: directionColor(tone, colors), keepColorWhenSelected: tone !== "muted" };
       }
       // A flagged move is shown, not alerted.
       if (column.id === "check" && typeof value === "string") return { text: value, value, color: toneColor("warning", colors), keepColorWhenSelected: true };

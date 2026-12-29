@@ -16,6 +16,7 @@ import { lockedTableCell, lockedTableOverlay } from "gloomberb/cloud";
 import { useTickerJumpHints } from "gloomberb/react";
 import { listingCell, missingCell, withoutQuietColumns } from "gloomberb/components";
 import { attentionRowTicker, sortAttentionRows, type AttentionRow } from "./model";
+import { directionFigures } from "../direction-colors";
 import { timestampFooterSegment } from "gloomberb/components";
 
 interface HiringCompanyNav { open: string | null; onOpen: (symbol: string | null) => void; render: (symbol: string, width: number, height: number) => ReactNode }
@@ -98,6 +99,7 @@ export function HiringFeedView<TPayload, TFilter extends string, TView extends s
   const resource = useAsyncResource(loader, { initialData: () => cached(filter), clearOnError: isAccessDenied, keepPreviousData: accessKey });
   const data = resource.data?.payload;
   const model = useMemo(() => data ? toModel(data, filter) : null, [data, filter, toModel]);
+  const figures = useMemo(() => directionFigures(model?.figures, colors), [model, colors]);
   const sectionId = symbol ? view : "board";
   const section = model?.sections[sectionId];
   const pageLoader = useCallback(async ({ offset, signal }: { offset: number; signal: AbortSignal; force: boolean }) => {
@@ -167,7 +169,7 @@ export function HiringFeedView<TPayload, TFilter extends string, TView extends s
   return <PageStackView focused={focused} detailOpen={detailOpen} onBack={() => { company?.onOpen(null); setOpenRow(null); }} detailTitle={openCompany ?? openedDetail?.title} detailContent={detail}
     rootContent={<DataTableView columns={columns} items={model && section ? rows : []} rootWidth={width} rootHeight={height} focused={focused && !detailOpen} scrollRef={scrollRef} onBodyScrollActivity={scrollMore}
       status={!data ? { loading: resource.loading, error: resource.error, subject: subjectLabel } : undefined}
-      rootBefore={<ChartTableHeader width={width} height={height} tableRows={rows.length} tableColumns={columns} query={query} figures={model?.figures} />}
+      rootBefore={<ChartTableHeader width={width} height={height} tableRows={rows.length} tableColumns={columns} query={query} figures={figures} />}
       selection={{ kind: "id", selectedId: selected?.id ?? null, getId: rowId, onChange: setSelected }} getItemKey={rowId}
       sortColumnId={sort?.column ?? null} sortDirection={sort?.direction ?? "desc"} onHeaderClick={(column) => setSort((old) => ({ column, direction: old?.column === column && old.direction === "desc" ? "asc" : "desc" }))}
       onActivate={(row) => {
